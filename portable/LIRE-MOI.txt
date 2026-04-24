@@ -1,0 +1,10 @@
+CONQUISTADOR - Build portable
+
+Ce dossier contient la version web statique du jeu.
+
+Pour lancer : servez le contenu de ./dist avec un serveur HTTP
+statique (par ex. "npx serve dist" ou "python -m http.server").
+
+Pour un vrai .exe natif : empaqueter ce dossier avec Electron,
+Tauri ou Neutralino. Ces outils ne sont pas integres a cette
+version ; ils requierent une installation separee.

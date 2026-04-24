@@ -1,0 +1,153 @@
+{
+  "sourceResolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "zones": {
+    "map": {
+      "x": 530,
+      "y": 240,
+      "width": 870,
+      "height": 760,
+      "zIndex": 10
+    },
+    "topBar_tour": {
+      "x": 57,
+      "y": 40,
+      "width": 200,
+      "height": 60,
+      "zIndex": 20
+    },
+    "topBar_faction": {
+      "x": 302,
+      "y": -5,
+      "width": 345,
+      "height": 64,
+      "zIndex": 20
+    },
+    "topBar_settings": {
+      "x": 1849,
+      "y": -5,
+      "width": 60,
+      "height": 64,
+      "zIndex": 20
+    },
+    "res_or": {
+      "x": 1221,
+      "y": 4,
+      "width": 150,
+      "height": 64,
+      "zIndex": 20
+    },
+    "res_soldat": {
+      "x": 1685,
+      "y": 0,
+      "width": 150,
+      "height": 64,
+      "zIndex": 20
+    },
+    "res_eau": {
+      "x": 1370,
+      "y": 4,
+      "width": 150,
+      "height": 64,
+      "zIndex": 20
+    },
+    "res_nourriture": {
+      "x": 1524,
+      "y": 5,
+      "width": 150,
+      "height": 64,
+      "zIndex": 20
+    },
+    "faction_1": {
+      "x": 34,
+      "y": 188,
+      "width": 400,
+      "height": 100,
+      "zIndex": 20
+    },
+    "faction_2": {
+      "x": 28,
+      "y": 284,
+      "width": 400,
+      "height": 100,
+      "zIndex": 20
+    },
+    "faction_3": {
+      "x": 21,
+      "y": 387,
+      "width": 400,
+      "height": 100,
+      "zIndex": 20
+    },
+    "faction_4": {
+      "x": 21,
+      "y": 482,
+      "width": 400,
+      "height": 100,
+      "zIndex": 20
+    },
+    "relation": {
+      "x": 26,
+      "y": 633,
+      "width": 400,
+      "height": 80,
+      "zIndex": 20
+    },
+    "journal": {
+      "x": 40,
+      "y": 770,
+      "width": 410,
+      "height": 230,
+      "zIndex": 20
+    },
+    "action_assaut": {
+      "x": 1571,
+      "y": 148,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20,
+      "invisible": true
+    },
+    "action_production": {
+      "x": 1570,
+      "y": 308,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20,
+      "invisible": true
+    },
+    "action_echange": {
+      "x": 1561,
+      "y": 458,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20,
+      "invisible": true
+    },
+    "action_alliance": {
+      "x": 1565,
+      "y": 601,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20,
+      "invisible": true
+    },
+    "action_paix": {
+      "x": 1554,
+      "y": 731,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20
+    },
+    "action_fin_tour": {
+      "x": 1566,
+      "y": 891,
+      "width": 340,
+      "height": 120,
+      "zIndex": 20,
+      "invisible": true
+    }
+  }
+}

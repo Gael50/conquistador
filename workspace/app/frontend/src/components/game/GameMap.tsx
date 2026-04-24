@@ -1,0 +1,296 @@
+import { useGameStore } from '../../stores/gameStore';
+import { useFxStore } from '../../stores/fxStore';
+import { Territory } from '../../models/types';
+import { THEMES } from '../../data/themes';
+import { loadThemeMapConfig, resolveMapImageUrl, MapConfig } from '../../data/mapConfig';
+import { Sword, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+const MAP_BG_STORAGE_KEY = 'conquistador_map_bg_visible';
+
+const FX_COLORS: Record<string, string> = {
+  combat: 'rgba(239,68,68,0.55)',
+  production: 'rgba(245,158,11,0.45)',
+  recruit: 'rgba(239,68,68,0.40)',
+  build: 'rgba(217,119,6,0.45)',
+  sabotage: 'rgba(168,85,247,0.55)',
+  diplomacy: 'rgba(59,130,246,0.45)',
+  exchange: 'rgba(16,185,129,0.45)',
+};
+
+export default function GameMap() {
+  const gameState = useGameStore(s => s.gameState);
+  const selectedId = useGameStore(s => s.selectedTerritoryId);
+  const selectTerritory = useGameStore(s => s.selectTerritory);
+  const territoryFx = useFxStore(s => s.territoryFx);
+
+  const [bgVisible, setBgVisible] = useState<boolean>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const raw = window.localStorage.getItem(MAP_BG_STORAGE_KEY);
+        if (raw === null) return true; // default ON when never set
+        return raw === '1';
+      }
+    } catch { /* ignore */ }
+    return true;
+  });
+
+  // Runtime map image URL resolved from the theme's territories_config.json.
+  // Falls back to the theme's legacy `backgroundTexture` when no config image
+  // is declared.
+  const [runtimeMapImage, setRuntimeMapImage] = useState<string | null>(null);
+  const [mapImageMissing, setMapImageMissing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!gameState) return;
+      const cfg = await loadThemeMapConfig(gameState.config.themeId);
+      if (cancelled) return;
+      const url = resolveMapImageUrl(gameState.config.themeId, cfg);
+      setRuntimeMapImage(url);
+      setMapImageMissing(false);
+    })();
+    return () => { cancelled = true; };
+  }, [gameState?.config.themeId]);
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        if (typeof window !== 'undefined') {
+          setBgVisible(window.localStorage.getItem(MAP_BG_STORAGE_KEY) === '1');
+        }
+      } catch { /* ignore */ }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('map-bg-change', sync);
+      window.addEventListener('storage', sync);
+      return () => {
+        window.removeEventListener('map-bg-change', sync);
+        window.removeEventListener('storage', sync);
+      };
+    }
+  }, []);
+
+  if (!gameState) return null;
+  const theme = THEMES[gameState.config.themeId];
+
+  const fxByTerritory = new Map<string, typeof territoryFx[0]>();
+  for (const fx of territoryFx) {
+    fxByTerritory.set(fx.territoryId, fx);
+  }
+
+  return (
+    <div className="w-full h-full relative flex items-center justify-center p-[2%] rounded-lg overflow-hidden ring-1 ring-white/5 bg-black/25 shadow-[inset_0_0_40px_rgba(0,0,0,0.55)]">
+
+      {/* 1. THE MAP — flat 2D, toggleable via TopBar (default OFF).
+         Image source order :
+           1. `territories_config.json` → mapImage (theme folder)
+           2. theme.assets.backgroundTexture (legacy) */}
+      {bgVisible && (() => {
+        const src = runtimeMapImage || theme?.assets.backgroundTexture || '';
+        if (!src) {
+          return (
+            <div className="absolute inset-0 z-0 flex items-center justify-center text-red-400 text-[0.7vw] font-black uppercase tracking-widest pointer-events-none">
+              ⚠ Image de carte introuvable pour ce thème
+            </div>
+          );
+        }
+        return (
+          <>
+            <img
+              src={src}
+              alt="Carte"
+              className="absolute inset-0 z-0 w-full h-full object-contain pointer-events-none select-none"
+              style={{ filter: 'contrast(1.05) saturate(0.95)' }}
+              onError={() => setMapImageMissing(true)}
+              onLoad={() => setMapImageMissing(false)}
+            />
+            {mapImageMissing && (
+              <div className="absolute inset-0 z-0 flex items-center justify-center text-red-400 text-[0.7vw] font-black uppercase tracking-widest pointer-events-none bg-black/40">
+                ⚠ Impossible de charger {src}
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {/* 2. THE SVG POLYGON LAYER */}
+      <svg 
+        className="absolute inset-0 w-full h-full z-10" 
+        viewBox="0 0 900 700" 
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {gameState.territories.map(t => {
+          // Skip hidden territories (editor can flag `visible = false`)
+          if (t.visible === false) return null;
+          // Must have either a polygon points string or a full SVG path
+          if (!t.svgPolygon && !t.svgPath) return null;
+          const isSelected = selectedId === t.id;
+          const owner = t.ownerId ? gameState.players.find(p => p.id === t.ownerId) : null;
+          const ownerColor = owner?.faction.colorPrimary || 'transparent';
+          const fx = fxByTerritory.get(t.id);
+
+          const isOwned = ownerColor !== 'transparent';
+          const baseFill = isOwned ? ownerColor : 'rgba(255,255,255,0.05)';
+          // Higher opacity so owner colour reads clearly + selected/owned stroke glow
+          const fillOpacity = isSelected ? 0.75 : (isOwned ? 0.55 : 0.18);
+          const baseStroke = isSelected ? '#d4af37' : (isOwned ? ownerColor : 'rgba(0,0,0,0.55)');
+          const baseWidth = isSelected ? 4 : (isOwned ? 3 : 1.5);
+          const onClick = () => selectTerritory(isSelected ? null : t.id);
+
+          return (
+            <g key={`poly-${t.id}`}>
+              {t.svgPath ? (
+                <path
+                  d={t.svgPath}
+                  fill={baseFill}
+                  fillOpacity={fillOpacity}
+                  stroke={baseStroke}
+                  strokeWidth={baseWidth}
+                  strokeOpacity={isOwned ? 0.9 : 0.5}
+                  className="cursor-pointer transition-all duration-300 hover:fill-white/40"
+                  onClick={onClick}
+                />
+              ) : (
+                <polygon
+                  points={t.svgPolygon}
+                  fill={baseFill}
+                  fillOpacity={fillOpacity}
+                  stroke={baseStroke}
+                  strokeWidth={baseWidth}
+                  strokeOpacity={isOwned ? 0.9 : 0.5}
+                  className="cursor-pointer transition-all duration-300 hover:fill-white/40"
+                  onClick={onClick}
+                />
+              )}
+              {fx && (
+                t.svgPath ? (
+                  <path
+                    d={t.svgPath}
+                    fill={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.4)'}
+                    stroke={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.8)'}
+                    strokeWidth={3}
+                    pointerEvents="none"
+                    style={{ animation: 'fxPulse 1.5s ease-out forwards' }}
+                  />
+                ) : (
+                  <polygon
+                    points={t.svgPolygon}
+                    fill={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.4)'}
+                    stroke={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.8)'}
+                    strokeWidth={3}
+                    pointerEvents="none"
+                    style={{ animation: 'fxPulse 1.5s ease-out forwards' }}
+                  />
+                )
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* 3. Interactive Layer (Territory Labels) — titles/subtitles retirés
+             pour alléger la carte. Les infos de tour/phase/faction sont déjà
+             présentes dans la TopBar et la StrategicTimeline. */}
+      <div className="absolute inset-0 z-20 pointer-events-none">
+
+        {gameState.territories.map((t) => {
+          if (t.visible === false) return null;
+          const fx = fxByTerritory.get(t.id);
+          return (
+            <div key={`node-${t.id}`}>
+              <TerritoryNode
+                territory={t}
+                isSelected={selectedId === t.id}
+                onClick={() => selectTerritory(selectedId === t.id ? null : t.id)}
+                ownerColor={
+                  t.ownerId
+                    ? gameState.players.find(p => p.id === t.ownerId)?.faction.colorPrimary || 'transparent'
+                    : 'transparent'
+                }
+              />
+              {fx?.label && (
+                <div
+                  className="absolute pointer-events-none z-30 fx-toast"
+                  style={{
+                    left: `${(t.position.x / 900) * 100}%`,
+                    top: `calc(${(t.position.y / 700) * 100}% - 2.2vw)`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                >
+                  <div
+                    className="px-2 py-0.5 rounded text-[0.65vw] font-black uppercase tracking-widest text-white border"
+                    style={{
+                      backgroundColor: FX_COLORS[fx.kind] || 'rgba(0,0,0,0.7)',
+                      borderColor: 'rgba(255,255,255,0.3)',
+                      textShadow: '0 1px 2px rgba(0,0,0,0.9)',
+                    }}
+                  >
+                    {fx.label}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TerritoryNode({ territory, isSelected, onClick, ownerColor }: { territory: Territory; isSelected: boolean; onClick: () => void; ownerColor: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`absolute z-10 transition-all duration-300 game-map-node ${isSelected ? 'z-40' : ''}`}
+      style={{
+        width: '10vw',
+        left: `${(territory.position.x / 900) * 100}%`,
+        top: `${(territory.position.y / 700) * 100}%`,
+        // Flat 2D : single translate, no scale, no 3D transforms.
+        transform: 'translate(-50%, -50%)',
+      }}
+    >
+      <div className="flex flex-col items-center justify-center space-y-0.5 pointer-events-none">
+        
+        {/* Territory Name */}
+        <span 
+          className={`font-black tracking-widest drop-shadow-[0_2px_1px_rgba(0,0,0,1)] text-center leading-tight ${isSelected ? 'text-[#d4af37]' : 'text-white'}`}
+          style={{ fontSize: 'var(--hud-map-label)' }}
+        >
+          {territory.name}
+        </span>
+        
+        {/* Small stats under name */}
+        <div className="flex items-center space-x-[0.5vw] px-1">
+           <div className="flex items-center space-x-[0.2vw] drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
+             <div className="w-[1vw] h-[1vw] rounded bg-emerald-600/80 flex items-center justify-center border border-white/20">
+               <Users className="w-[0.6vw] h-[0.6vw] text-white" />
+             </div>
+             <span className="font-black text-white" style={{ fontSize: 'calc(var(--hud-map-label) * 0.9)' }}>
+               {territory.habitants}
+             </span>
+           </div>
+           
+           <div className="flex items-center space-x-[0.2vw] drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
+             <div className="w-[1vw] h-[1vw] rounded bg-red-600/80 flex items-center justify-center border border-white/20">
+               <Sword className="w-[0.6vw] h-[0.6vw] text-white" />
+             </div>
+             <span className="font-black text-white" style={{ fontSize: 'calc(var(--hud-map-label) * 0.9)' }}>
+               {territory.soldats}
+             </span>
+           </div>
+        </div>
+
+        {/* Ownership Marker */}
+        {ownerColor !== 'transparent' && (
+          <div 
+            className="mt-[0.5vw] w-[0.8vw] h-[0.8vw] rounded-full border border-black/50 shadow-sm" 
+            style={{ backgroundColor: ownerColor }} 
+          />
+        )}
+      </div>
+    </button>
+  );
+}

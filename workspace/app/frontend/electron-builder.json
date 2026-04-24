@@ -1,0 +1,34 @@
+{
+  "appId": "com.deepmindlabs.conquistador",
+  "productName": "Conquistador",
+  "copyright": "© 2026 DeepMind Labs",
+  "directories": {
+    "output": "../../../dist_electron",
+    "buildResources": "electron/resources"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/main.cjs",
+    "electron/preload.cjs",
+    "package.json"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "artifactName": "Conquistador-${version}-portable.exe"
+  },
+  "portable": {
+    "artifactName": "Conquistador-${version}-portable.exe"
+  },
+  "asar": true,
+  "compression": "normal"
+}

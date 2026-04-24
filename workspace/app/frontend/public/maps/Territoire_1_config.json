@@ -1,0 +1,319 @@
+{
+  "mapImage": "Territoire_1.png",
+  "showLabels": true,
+  "territories": [
+    {
+      "id": "t01",
+      "name": "Confederation de Nathanor",
+      "x": 496,
+      "y": 120,
+      "terrain": "chateau",
+      "visible": true,
+      "fontSize": 19,
+      "path": "M327,100 L588,103 L570,148 L550,176 L510,160 L483,138 L409,135 L355,136 Z"
+    },
+    {
+      "id": "t02",
+      "name": "Plateau d'Arkhen",
+      "x": 700,
+      "y": 70,
+      "terrain": "minier",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M560,10 L820,10 L840,40 L810,90 L720,100 L630,95 L560,50 Z"
+    },
+    {
+      "id": "t03",
+      "name": "Port de Ceronde",
+      "x": 900,
+      "y": 85,
+      "terrain": "portuaire",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M840,10 L990,10 L990,120 L870,130 L810,90 L840,40 Z"
+    },
+    {
+      "id": "t04",
+      "name": "Iles d'Ysandre",
+      "x": 769,
+      "y": 434,
+      "terrain": "portuaire",
+      "visible": true,
+      "fontSize": 17,
+      "path": "M765,263 L860,385 L869,478 L825,582 L763,569 L703,569 L695,463 L689,383 Z"
+    },
+    {
+      "id": "t05",
+      "name": "Fournce de Valdonor",
+      "x": 210,
+      "y": 175,
+      "terrain": "forgeron",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M60,80 L150,105 L250,110 L320,90 L380,115 L360,170 L280,195 L170,180 L80,155 L60,130 Z"
+    },
+    {
+      "id": "t06",
+      "name": "Royaume de Gaelis",
+      "x": 474,
+      "y": 455,
+      "terrain": "chateau",
+      "visible": true,
+      "fontSize": 18,
+      "path": "M389,474 L387,442 L418,400 L456,362 L508,393 L562,396 L586,421 L582,465 L514,520 L496,510 L469,519 L434,543 L378,515 Z"
+    },
+    {
+      "id": "t07",
+      "name": "Domaines d'Aulne",
+      "x": 622,
+      "y": 370,
+      "terrain": "agricole",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M552,329 L602,311 L641,319 L647,340 L670,347 L678,374 L685,400 L667,433 L627,439 L609,413 L583,415 L565,394 Z"
+    },
+    {
+      "id": "t08",
+      "name": "Baronnie de Lormec",
+      "x": 60,
+      "y": 250,
+      "terrain": "militaire",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M10,40 L60,80 L60,130 L80,155 L70,210 L50,260 L10,280 L10,200 Z"
+    },
+    {
+      "id": "t09",
+      "name": "Marche de Veyr",
+      "x": 32,
+      "y": 286,
+      "terrain": "frontiere",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M-83,151 L7,176 L117,191 L197,166 L257,211 L237,276 L147,306 L47,296 L-43,276 L-113,256 L-93,206 Z"
+    },
+    {
+      "id": "t10",
+      "name": "Duche de Morlune",
+      "x": 298,
+      "y": 287,
+      "terrain": "production",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M279,256 L309,229 L306,175 L355,179 L382,220 L372,277 L384,329 L350,350 L316,325 L297,376 L267,361 L244,339 L233,316 L230,267 L252,230 Z"
+    },
+    {
+      "id": "t11",
+      "name": "Comte de Rochebrune",
+      "x": 650,
+      "y": 275,
+      "terrain": "garnison",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M540,220 L650,200 L700,160 L760,200 L780,260 L720,300 L620,310 L570,310 L590,250 Z"
+    },
+    {
+      "id": "t12",
+      "name": "Duche de Christophe",
+      "x": 635,
+      "y": 212,
+      "terrain": "chateau",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M539,195 L601,185 L645,142 L691,122 L701,197 L701,231 L693,260 L590,284 L570,224 L539,241 Z"
+    },
+    {
+      "id": "t13",
+      "name": "Republique d'Oris",
+      "x": 270,
+      "y": 582,
+      "terrain": "artisanat",
+      "visible": true,
+      "fontSize": 24,
+      "path": "M171,529 L233,503 L288,542 L335,540 L391,553 L392,631 L395,689 L332,666 L263,709 L212,651 L167,635 L147,583 Z"
+    },
+    {
+      "id": "t14",
+      "name": "Confederation des Lacs d'Or",
+      "x": 278,
+      "y": 212,
+      "terrain": "commerce",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M265,201 L288,195 L299,209 L305,229 L282,252 L272,245 L256,239 L252,225 L256,214 Z"
+    },
+    {
+      "id": "t15",
+      "name": "Marche noir de Yohanis",
+      "x": 675,
+      "y": 605,
+      "terrain": "marche",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M622,570 L641,545 L638,504 L676,504 L688,550 L732,585 L753,620 L751,626 L710,667 L595,620 Z"
+    },
+    {
+      "id": "t16",
+      "name": "Forets de Lume",
+      "x": 575,
+      "y": 272,
+      "terrain": "forestier",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M552,283 L539,246 L564,229 L581,240 L585,272 L617,283 L610,304 L589,317 Z"
+    },
+    {
+      "id": "t17",
+      "name": "Archipel de Selvar",
+      "x": 584,
+      "y": 537,
+      "terrain": "portuaire",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M539,518 L590,462 L587,414 L606,413 L624,442 L635,509 L595,619 L550,649 L512,643 L527,552 Z"
+    },
+    {
+      "id": "t18",
+      "name": "Republique de Lyrh",
+      "x": 100,
+      "y": 500,
+      "terrain": "artisanat",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M10,370 L50,390 L120,400 L180,410 L200,470 L160,520 L80,530 L10,500 Z"
+    },
+    {
+      "id": "t19",
+      "name": "Duche de Caldris",
+      "x": 350,
+      "y": 520,
+      "terrain": "production",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M180,410 L270,430 L360,420 L470,430 L480,490 L440,550 L330,560 L230,540 L160,520 L200,470 Z"
+    },
+    {
+      "id": "t20",
+      "name": "Forteresse de Ruun",
+      "x": 451,
+      "y": 205,
+      "terrain": "militaire",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M382,134 L429,151 L435,262 L464,191 L473,195 L531,209 L511,248 L463,234 L449,277 L419,294 L419,244 L418,194 L371,181 Z"
+    },
+    {
+      "id": "t21",
+      "name": "Confins de Draviel",
+      "x": 810,
+      "y": 485,
+      "terrain": "ruines",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M690,430 L790,420 L840,420 L920,440 L990,440 L990,540 L880,540 L780,520 L680,490 Z"
+    },
+    {
+      "id": "t22",
+      "name": "Republiques de Nereane",
+      "x": 290,
+      "y": 395,
+      "terrain": "commerce",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M202,354 L230,338 L293,376 L317,334 L378,336 L385,413 L380,451 L278,430 L190,427 Z"
+    },
+    {
+      "id": "t23",
+      "name": "Marche de Murielane",
+      "x": 260,
+      "y": 477,
+      "terrain": "frontiere",
+      "visible": true,
+      "fontSize": 16,
+      "path": "M173,475 L170,447 L190,429 L231,438 L272,425 L371,452 L331,521 L322,535 L290,542 L230,504 L181,525 L185,499 Z"
+    },
+    {
+      "id": "t24",
+      "name": "Delta de Marvane",
+      "x": 434,
+      "y": 615,
+      "terrain": "portuaire",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M389,553 L417,542 L497,515 L515,545 L495,605 L464,694 L439,710 L403,683 L399,635 Z"
+    },
+    {
+      "id": "t25",
+      "name": "Terre de Kelyr",
+      "x": 410,
+      "y": 373,
+      "terrain": "religieux",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M381,356 L414,339 L438,349 L451,361 L432,397 L417,393 L399,430 L387,412 L384,384 Z"
+    },
+    {
+      "id": "t26",
+      "name": "Province de Sirel",
+      "x": 496,
+      "y": 292,
+      "terrain": "agricole",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M454,275 L464,231 L513,251 L535,226 L541,264 L569,308 L548,332 L561,390 L502,380 L484,329 L450,319 L421,312 L435,272 Z"
+    },
+    {
+      "id": "t27",
+      "name": "Vallee de Nivane",
+      "x": 370,
+      "y": 740,
+      "terrain": "agricole",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M250,650 L320,660 L420,650 L500,650 L510,710 L440,750 L320,760 L260,750 L180,740 L260,710 Z"
+    },
+    {
+      "id": "t28",
+      "name": "Plaine de Vardis",
+      "x": 630,
+      "y": 720,
+      "terrain": "chasse",
+      "visible": false,
+      "fontSize": 14,
+      "path": "M500,650 L600,650 L670,620 L740,630 L860,650 L860,730 L720,760 L580,760 L440,750 L510,710 Z"
+    },
+    {
+      "id": "t29",
+      "name": "Monts de Brekhal",
+      "x": 208,
+      "y": 311,
+      "terrain": "minier",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M198,349 L195,316 L198,276 L233,249 L234,312 L243,339 L217,345 Z"
+    },
+    {
+      "id": "t30",
+      "name": "Domaine de Torhane",
+      "x": 678,
+      "y": 316,
+      "terrain": "logistique",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M623,284 L684,264 L726,293 L719,350 L692,373 L668,348 L628,323 Z"
+    },
+    {
+      "id": "t31",
+      "name": "Foret de Lysor",
+      "x": 657,
+      "y": 470,
+      "terrain": "forestier",
+      "visible": true,
+      "fontSize": 14,
+      "path": "M629,441 L668,436 L670,471 L670,494 L648,495 L627,480 Z"
+    }
+  ],
+  "settings": {
+    "zoomLevel": 1.05
+  }
+}

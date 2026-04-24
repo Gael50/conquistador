@@ -1,0 +1,194 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 12% 95%;
+    --foreground: 24 10% 15%;
+
+    --card: 40 12% 96%;
+    --card-foreground: 24 10% 15%;
+
+    --popover: 40 12% 96%;
+    --popover-foreground: 24 10% 15%;
+
+    --primary: 24 10% 20%;
+    --primary-foreground: 40 12% 98%;
+
+    --secondary: 35 15% 88%;
+    --secondary-foreground: 24 10% 25%;
+
+    --muted: 35 10% 90%;
+    --muted-foreground: 24 5% 45%;
+
+    --accent: 75 15% 40%;
+    --accent-foreground: 40 12% 98%;
+
+    --destructive: 10 30% 45%;
+    --destructive-foreground: 40 12% 98%;
+
+    --border: 35 10% 85%;
+    --input: 35 10% 85%;
+    --ring: 24 10% 20%;
+
+    --radius: 0.25rem;
+    --spacing: 0.3rem;
+    --tracking-normal: 0.05em;
+
+    --shadow: 0px 2px 4px 0px hsl(24 10% 10% / 0.04);
+    --shadow-sm: 0px 1px 2px 0px hsl(24 10% 10% / 0.02);
+
+    --chart-1: 24 10% 20%;
+    --chart-2: 75 15% 40%;
+    --chart-3: 35 20% 60%;
+    --chart-4: 40 10% 75%;
+    --chart-5: 25 15% 35%;
+
+    --sidebar-background: 40 12% 94%;
+    --sidebar-foreground: 24 10% 20%;
+    --sidebar-primary: 24 10% 20%;
+    --sidebar-primary-foreground: 40 12% 98%;
+    --sidebar-accent: 35 15% 88%;
+    --sidebar-accent-foreground: 24 10% 25%;
+    --sidebar-border: 35 10% 85%;
+    --sidebar-ring: 24 10% 20%;
+
+    --font-sans: 'Noto Sans SC', ui-sans-serif, system-ui;
+    --font-serif: 'Noto Serif SC', ui-serif, Georgia;
+    --font-mono: 'Fira Code', ui-monospace;
+
+    /* =========================================
+       HUD TYPOGRAPHY & UI POLISH SYSTEM
+       ========================================= */
+
+    /* 1. Global Scaling (based on viewport width to maintain 16:9 proportions) */
+    --hud-scale: 1vw;
+
+    /* 2. Font Sizes (Hierarchical) */
+    --text-micro: clamp(0.45rem, 0.55vw, 0.65rem);    /* Annotations, hints */
+    --text-tiny: clamp(0.55rem, 0.65vw, 0.75rem);     /* Secondary descriptions */
+    --text-small: clamp(0.65rem, 0.75vw, 0.85rem);    /* Standard body, log entries */
+    --text-base: clamp(0.75rem, 0.9vw, 1rem);         /* Primary labels, button texts */
+    --text-lg: clamp(0.9rem, 1.1vw, 1.2rem);          /* Subtitles, important values */
+    --text-xl: clamp(1.1rem, 1.4vw, 1.5rem);          /* Panel titles, Faction names */
+    --text-2xl: clamp(1.4rem, 1.8vw, 2rem);           /* Major titles, Turn number */
+    --text-3xl: clamp(1.8rem, 2.5vw, 3rem);           /* Hero text, Book initials */
+
+    /* 3. Line Heights */
+    --leading-none: 1;
+    --leading-tight: 1.15;
+    --leading-snug: 1.3;
+    --leading-normal: 1.5;
+    --leading-relaxed: 1.75;
+
+    /* 4. Tracking (Letter Spacing) */
+    --tracking-tight: -0.02em;
+    --tracking-normal: 0em;
+    --tracking-wide: 0.05em;
+    --tracking-wider: 0.1em;
+    --tracking-widest: 0.2em;
+
+    /* 5. Specific Component Tokens */
+    --card-padding-y: clamp(0.2rem, 0.8vw, 1rem);
+    --card-padding-x: clamp(0.5rem, 1vw, 1.5rem);
+    --icon-sm: clamp(0.8rem, 1vw, 1.2rem);
+    --icon-md: clamp(1.2rem, 1.5vw, 1.8rem);
+    --icon-lg: clamp(1.6rem, 2vw, 2.4rem);
+
+    /* 6. HUD Typography Aliases (used by map, journal, panels) */
+    --hud-top-title: clamp(1.4rem, 1.8vw, 2rem);
+    --hud-map-label: clamp(0.65rem, 0.8vw, 0.95rem);
+    --hud-card-desc: clamp(0.6rem, 0.75vw, 0.85rem);
+    --hud-journal-title: clamp(0.8rem, 1vw, 1.1rem);
+    --hud-journal-text: clamp(0.7rem, 0.85vw, 0.95rem);
+    --hud-panel-item: clamp(0.75rem, 0.95vw, 1.05rem);
+  }
+
+  .dark {
+    --background: 24 10% 10%;
+    --foreground: 40 12% 90%;
+
+    --card: 24 10% 12%;
+    --card-foreground: 40 12% 90%;
+
+    --popover: 24 10% 14%;
+    --popover-foreground: 40 12% 90%;
+
+    --primary: 40 12% 85%;
+    --primary-foreground: 24 10% 10%;
+
+    --secondary: 24 5% 20%;
+    --secondary-foreground: 40 12% 90%;
+
+    --muted: 24 5% 18%;
+    --muted-foreground: 24 5% 60%;
+
+    --accent: 75 10% 55%;
+    --accent-foreground: 24 10% 10%;
+
+    --destructive: 10 40% 50%;
+    --destructive-foreground: 40 12% 98%;
+
+    --border: 24 5% 20%;
+    --input: 24 5% 20%;
+    --ring: 40 12% 85%;
+
+    --sidebar-background: 24 10% 8%;
+    --sidebar-foreground: 40 12% 80%;
+    --sidebar-primary: 40 12% 85%;
+    --sidebar-primary-foreground: 24 10% 10%;
+    --sidebar-accent: 24 5% 15%;
+    --sidebar-accent-foreground: 40 12% 90%;
+    --sidebar-border: 24 5% 15%;
+    --sidebar-ring: 40 12% 85%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    letter-spacing: var(--tracking-normal);
+  }
+}
+
+/* --- Gameplay FX animations --- */
+@keyframes fxPulse {
+  0%   { opacity: 0.85; transform: scale(1); }
+  40%  { opacity: 0.55; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+
+@keyframes fxToastIn {
+  0%   { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.fx-toast {
+  animation: fxToastIn 0.25s ease-out;
+}
+
+@keyframes fxGoldBloom {
+  0% { opacity: 0; filter: blur(6px) brightness(1.5); transform: scale(0.9); }
+  50% { opacity: 1; filter: blur(0) brightness(1.1); transform: scale(1.02); }
+  100% { opacity: 1; filter: blur(0) brightness(1); transform: scale(1); }
+}
+.fx-premium-entry { animation: fxGoldBloom 0.9s ease-out both; }
+
+@keyframes fxBannerSheen {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.fx-sheen {
+  background: linear-gradient(110deg, transparent 40%, rgba(255,210,120,0.25) 50%, transparent 60%);
+  background-size: 200% 100%;
+  animation: fxBannerSheen 2.4s ease-in-out infinite;
+}
