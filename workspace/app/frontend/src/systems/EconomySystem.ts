@@ -5,6 +5,8 @@ import { LogEntry, Player, Territory } from '../models/types';
 import { getSeasonModifiers } from './SeasonSystem';
 import { computeSuppliedTerritories } from './SupplySystem';
 import { getRule } from '../stores/rulesStore';
+import { getWeatherModifiersFor } from './WeatherSystem';
+import { getDoctrineEffects } from './DoctrineSystem';
 
 /**
  * Taxation multipliers applied at production time. Low tax sacrifices gold
@@ -62,18 +64,25 @@ class EconomySystem {
 
         const taxLevel = player.taxLevel ?? 'normal';
         const taxArgentMult = TAX_ARGENT_MULT[taxLevel];
+        const doctrine = getDoctrineEffects(player.id);
 
         for (const t of playerTerritories) {
           const cutOff = suppliedIds ? !suppliedIds.has(t.id) : false;
           const supplyFactor = cutOff ? Math.max(0, 1 - supplyMalus) : 1;
           if (cutOff) cutOffCount += 1;
 
-          // Argent — tax policy scales gold output on top of building/faction bonuses
+          // Argent — tax policy scales gold output on top of building/faction bonuses,
+          // doctrine adds an additional bias (economic +10 %, military −5 %, etc.)
           let argentBase = t.habitants * 1;
           let argentMultiplier = 1;
           if (t.buildings.includes('marche')) argentMultiplier += 0.25;
           if (activeFactionIds.includes('guilde_doree')) argentMultiplier += 0.50;
-          argentTotal += Math.floor(argentBase * argentMultiplier * taxArgentMult * supplyFactor);
+          argentTotal += Math.floor(argentBase * argentMultiplier * taxArgentMult * supplyFactor * doctrine.argentMult);
+
+          // Regional weather overlay — only applies to the territory whose
+          // region matches the active weather event ; defaults to 1/1 for
+          // every other territory (and when weather is disabled).
+          const weather = getWeatherModifiersFor(t.region);
 
           // Nourriture (saison : ±foodBonus)
           if (t.buildings.includes('ferme') && t.fermiers > 0) {
@@ -81,13 +90,13 @@ class EconomySystem {
             let nourritureMultiplier = 1 + season.foodBonus;
             if (t.productionBonus) nourritureMultiplier += 0.50;
             if (t.sabotaged) nourritureMultiplier -= 0.30;
-            nourritureTotal += Math.max(0, Math.floor(nourritureBase * nourritureMultiplier * supplyFactor));
+            nourritureTotal += Math.max(0, Math.floor(nourritureBase * nourritureMultiplier * supplyFactor * weather.foodMult));
           }
 
           // Eau (saison : ±waterBonus)
           let eauBase = t.waterSources * 3;
           let eauBonus = t.buildings.includes('puits') ? 3 : 0;
-          eauTotal += Math.max(0, Math.floor((eauBase + eauBonus) * (1 + season.waterBonus) * supplyFactor));
+          eauTotal += Math.max(0, Math.floor((eauBase + eauBonus) * (1 + season.waterBonus) * supplyFactor * weather.waterMult));
         }
 
         if (cutOffCount > 0) {
@@ -108,10 +117,11 @@ class EconomySystem {
         player.stats.totalFoodProduced += nourritureTotal;
         player.stats.totalWaterProduced += eauTotal;
 
-        // Croissance naturelle (affectée par saison : ±growthBonus, taxation : ±taxGrowthBonus)
+        // Croissance naturelle (affectée par saison : ±growthBonus, taxation : ±taxGrowthBonus,
+        // doctrine : +growthBonus pour la doctrine érudite)
         if (player.resources.nourriture > 0 && player.resources.eau > 0) {
           const totalHabitants = playerTerritories.reduce((sum, t) => sum + t.habitants, 0);
-          const growthRate = Math.max(0, 0.05 + season.growthBonus + TAX_GROWTH_BONUS[taxLevel]);
+          const growthRate = Math.max(0, 0.05 + season.growthBonus + TAX_GROWTH_BONUS[taxLevel] + doctrine.growthBonus);
           croissanceTotal = Math.floor(totalHabitants * growthRate);
           
           // Répartition simple (ajouter un habitant par territoire jusqu'à épuisement, dans la limite max)

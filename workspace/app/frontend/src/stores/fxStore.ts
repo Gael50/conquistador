@@ -17,7 +17,8 @@ export type FxKind =
   | 'sabotage'
   | 'diplomacy'
   | 'exchange'
-  | 'phase';
+  | 'phase'
+  | 'conquest';
 
 export interface TerritoryFx {
   id: string;
@@ -106,6 +107,12 @@ export function wireFxListeners() {
     fx.addToast('combat', payload.conquete
       ? `⚔️ Conquête réussie (+${payload.pillage} or)`
       : `⚔️ Assaut repoussé (-${payload.pertesAttaquant})`);
+    // Conquest-specific overlay : a longer-lived flash on the conquered
+    // territory so the change of ownership is unmistakable. Layered on top
+    // of the regular combat fx so the assault feedback still fires too.
+    if (payload.conquete) {
+      fx.addTerritoryFx({ territoryId: payload.targetTerritoryId, kind: 'conquest', label: '★ Conquis' });
+    }
   });
 
   eventBus.on('result:build_complete', (p: { building: string; territory: string }) => {

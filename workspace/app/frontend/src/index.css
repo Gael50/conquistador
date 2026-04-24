@@ -192,3 +192,173 @@
   background-size: 200% 100%;
   animation: fxBannerSheen 2.4s ease-in-out infinite;
 }
+
+/* --- Territory visual states --- */
+@keyframes tShake {
+  0%, 100% { transform: translate(-50%, -50%); }
+  20%      { transform: translate(calc(-50% - 2px), calc(-50% + 1px)); }
+  40%      { transform: translate(calc(-50% + 2px), calc(-50% - 1px)); }
+  60%      { transform: translate(calc(-50% - 1px), calc(-50% - 2px)); }
+  80%      { transform: translate(calc(-50% + 1px), calc(-50% + 2px)); }
+}
+@keyframes tHeartbeat {
+  0%, 100% { box-shadow: 0 0 0 rgba(239,68,68,0.0); }
+  30%      { box-shadow: 0 0 14px rgba(239,68,68,0.7); }
+  60%      { box-shadow: 0 0 6px rgba(239,68,68,0.3); }
+}
+@keyframes tShimmer {
+  0%   { filter: brightness(1) saturate(1); }
+  50%  { filter: brightness(1.35) saturate(1.3); }
+  100% { filter: brightness(1) saturate(1); }
+}
+@keyframes tScanLine {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  10%  { opacity: 0.7; }
+  90%  { opacity: 0.7; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+@keyframes tImpactFlash {
+  0%   { background-color: rgba(255,255,255,0.8); }
+  100% { background-color: rgba(255,255,255,0); }
+}
+.t-state-threatened  { animation: tHeartbeat 1.8s ease-in-out infinite; }
+.t-state-attacked    { animation: tShake 0.25s ease-in-out 3; }
+.t-state-conquered   { animation: tImpactFlash 1.2s ease-out both; }
+.t-state-crisis      { animation: tHeartbeat 1.2s ease-in-out infinite; box-shadow: 0 0 12px rgba(239,68,68,0.7); }
+.t-state-sabotaged   { animation: tShimmer 2.5s linear infinite; }
+.t-state-boosted     { animation: tShimmer 1.8s ease-in-out infinite; box-shadow: 0 0 10px rgba(16,185,129,0.5); }
+.t-state-espionage   { position: relative; }
+.t-state-espionage::after {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(168,85,247,0), rgba(168,85,247,0.35), rgba(168,85,247,0));
+  animation: tScanLine 1.4s ease-in-out;
+}
+.t-state-selected    { filter: brightness(1.15); }
+.t-state-allied      { box-shadow: 0 0 8px rgba(16,185,129,0.4); }
+
+/* Severity-scaling shakes used by FxToasts and critical overlays */
+@keyframes shakeLight { 0%,100%{transform:translateX(0)} 50%{transform:translateX(-1px)} }
+@keyframes shakeMedium { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-2px)} 75%{transform:translateX(2px)} }
+@keyframes shakeHeavy { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-4px)} 40%{transform:translateX(4px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(2px)} }
+.shake-light { animation: shakeLight 0.15s ease-in-out 2; }
+.shake-medium { animation: shakeMedium 0.2s ease-in-out 3; }
+.shake-heavy { animation: shakeHeavy 0.25s ease-in-out 4; }
+
+/* --- Graphics preferences overrides --- */
+.gfx-no-animations *,
+.gfx-reduced-motion * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.gfx-no-blur *,
+.gfx-no-blur [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+}
+.gfx-no-shadows * {
+  box-shadow: none !important;
+  filter: none !important;
+  text-shadow: none !important;
+}
+
+/* =============================================================
+ * Global viewport clamping utility.
+ *
+ * Any floating UI surface (modal body, popup, rich tooltip, flyout)
+ * must never exceed the viewport or escape the safe margins. The
+ * fixed 8 px inset reserves space for OS chrome / scrollbars so the
+ * content keeps breathing room in 1366x768 and under OS scaling.
+ *
+ * The rules below apply on any element that carries the class —
+ * they don't change the layout semantics, only the caps.
+ * ============================================================= */
+.clamp-viewport {
+  max-width: min(520px, 92vw);
+  max-height: min(70vh, calc(100vh - 64px));
+  overflow: auto;
+  box-sizing: border-box;
+}
+.clamp-viewport--wide {
+  max-width: min(820px, 94vw);
+}
+.clamp-viewport--tall {
+  max-height: min(85vh, calc(100vh - 32px));
+}
+
+/* Anchoring hook for popups that must stay within the viewport. The
+ * `.anchored-safe` class guarantees the element cannot be placed past
+ * the 8 px safe area; combine with `top/left/right/bottom` utilities
+ * to position without risking offscreen placement. */
+.anchored-safe {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+
+/* HUD safe inset — applied to the root HUD container so every zone
+ * declared in the 1920x1080 grid is bounded by at least 8 px of
+ * viewport padding. This does not alter the grid itself, only the
+ * outer frame. */
+.hud-safe {
+  padding: max(8px, env(safe-area-inset-top))
+           max(8px, env(safe-area-inset-right))
+           max(8px, env(safe-area-inset-bottom))
+           max(8px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+
+/* Vertex handle feedback for the territory editor (B9 discoverability).
+ * The halo gently pulses so a freshly-selected territory advertises that
+ * its sommets are draggable; the rect grows slightly on hover to confirm
+ * the hit-target. Animations are inline-defined so editor consumers
+ * don't need a Tailwind plugin. */
+@keyframes vertex-handle-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); transform-origin: center; }
+  50%      { opacity: 0.95; transform: scale(1.15); transform-origin: center; }
+}
+.vertex-handle-halo {
+  animation: vertex-handle-pulse 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+}
+.vertex-handle-rect {
+  transition: transform 80ms ease-out, fill 80ms ease-out;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.vertex-handle-group:hover .vertex-handle-rect {
+  transform: scale(1.25);
+  fill: #fbbf24;
+}
+.vertex-handle-group:hover .vertex-handle-halo {
+  animation: none;
+  opacity: 1;
+}
+
+/* Cut-off territory ring — a soft red pulse so the player notices that a
+ * territory has lost contact with its capital. Pairs with the dashed red
+ * supply line drawn from the capital. */
+@keyframes supply-cutoff-pulse {
+  0%, 100% { opacity: 0.55; r: 26; }
+  50%      { opacity: 1.0; r: 30; }
+}
+.supply-cutoff-ring {
+  animation: supply-cutoff-pulse 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+}
+
+/* Conquest flash — a brighter, slightly longer-lived overlay than the
+ * generic fxPulse so the change of ownership reads at a glance. The
+ * fxStore TTL is 1500 ms ; this animation is sized to match. */
+@keyframes conquestFlash {
+  0%   { opacity: 0; transform: scale(0.92); }
+  20%  { opacity: 1; transform: scale(1.04); }
+  60%  { opacity: 0.85; transform: scale(1.02); }
+  100% { opacity: 0; transform: scale(1); }
+}
+.fx-conquest {
+  animation: conquestFlash 1.5s ease-out forwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}

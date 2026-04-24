@@ -12,6 +12,8 @@ import './FactionPowerSystem';
 import './SeasonSystem';
 import './AudioSystem';
 import './IntelligenceSystem';
+import './LoyaltySystem';
+import './WeatherSystem';
 import { wireFxListeners } from '../stores/fxStore';
 import { wireNetworkMirror } from '../core/NetworkManager';
 

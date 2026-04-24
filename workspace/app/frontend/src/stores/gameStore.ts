@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { GameState, TaxLevel } from '../models/types';
 import { MapMode } from '../models/enums';
+import { cancelScheduledPhase } from '../core/TurnManager';
 
 export interface GameStore {
   // État
@@ -52,13 +53,19 @@ export const useGameStore = create<GameStore>((set) => ({
       gameState: store.gameState ? updater(store.gameState) : null,
     })),
 
-  clearGameState: () => set({
-    gameState: null,
-    selectedTerritoryId: null,
-    activeModal: null,
-    modalPayload: null,
-    notifications: [],
-  }),
+  clearGameState: () => {
+    // Kill any in-flight phase auto-advance so the next game does not inherit
+    // a pending transition from the previous match (source of "phantom turn"
+    // bugs after quitting to Home mid-round).
+    try { cancelScheduledPhase(); } catch { /* ignore */ }
+    set({
+      gameState: null,
+      selectedTerritoryId: null,
+      activeModal: null,
+      modalPayload: null,
+      notifications: [],
+    });
+  },
 
   selectTerritory: (id) => set({ selectedTerritoryId: id }),
 

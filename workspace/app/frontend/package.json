@@ -17,6 +17,8 @@
     "electron:build": "npm run build:electron && electron-builder --win portable --config electron-builder.json",
     "electron:portable": "npm run electron:build",
     "start": "npm run server",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "postinstall": "echo 'Dependencies installed successfully'"
   },
   "dependencies": {
@@ -108,7 +110,9 @@
     "electron": "^31.7.7",
     "electron-builder": "^24.13.3",
     "express": "^4.22.1",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "socket.io-client": "^4.8.3",
+    "nat-upnp": "^1.1.1"
   },
   "main": "electron/main.cjs"
 }

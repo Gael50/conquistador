@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { loadThemeLayouts, purgeInvalidThemePrefs } from './data/themes';
 import { hydrateFromBridge, installLocalStorageMirror } from './lib/sharedStorage';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { probeAudioBank } from './systems/AudioSystem';
 
 /**
  * Pick the router based on the runtime context :
@@ -76,6 +77,9 @@ const App = () => {
       // old build wrote a theme id that was later removed.
       try { purgeInvalidThemePrefs(); } catch (e) { console.warn('[App] purgeInvalidThemePrefs failed', e); }
       try { await loadThemeLayouts(); } catch (e) { console.warn('[App] loadThemeLayouts failed', e); }
+      // Probe audio files so missing variants are marked before playback
+      // is attempted. Fires in parallel and never blocks the render path.
+      void probeAudioBank().catch((e) => console.warn('[App] probeAudioBank failed', e));
       if (!cancelled) {
         clearTimeout(safetyTimeout);
         setLayoutsLoaded(true);

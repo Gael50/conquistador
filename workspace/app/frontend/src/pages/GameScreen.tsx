@@ -20,6 +20,7 @@ import StrategicTimeline from '../components/game/StrategicTimeline';
 import TerritorialAlerts from '../components/game/TerritorialAlerts';
 import IntelResultPopup from '../components/game/IntelResultPopup';
 import PhaseFlash from '../components/game/PhaseFlash';
+import { useTutorialStore } from '../stores/tutorialStore';
 import { useGameStore as useGs } from '../stores/gameStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { playMusic, stopMusic } from '../systems/AudioSystem';
@@ -51,6 +52,24 @@ export default function GameScreen() {
       return () => clearTimeout(timer);
     }
   }, [gameState?.currentPhase]);
+
+  // Auto-launch the tutorial on the player's very first match (B3). The
+  // localStorage flag is keyed `conquistador_first_launch` ; once the
+  // tutorial has been triggered once we never auto-show it again, even if
+  // the player aborts it. Manual restart is still available from Home.
+  useEffect(() => {
+    if (!gameState) return;
+    if (typeof window === 'undefined') return;
+    try {
+      const flag = window.localStorage.getItem('conquistador_first_launch');
+      if (flag === null) {
+        window.localStorage.setItem('conquistador_first_launch', 'seen');
+        // Defer one tick so the GameScreen layout has mounted and the
+        // tutorial overlay can attach to its anchor selectors.
+        setTimeout(() => useTutorialStore.getState().startTutorial(), 600);
+      }
+    } catch { /* private mode / quota — silently skip */ }
+  }, [gameState?.id]);
 
   // On first mount of the game, apply the theme's map config to the live state
   // if the user has edited it. We only augment missing fields (svgPath, visible,

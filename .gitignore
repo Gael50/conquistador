@@ -1,0 +1,51 @@
+# --- Dependencies (every level) ---
+**/node_modules/
+**/.pnp
+**/.pnp.js
+
+# --- Build outputs ---
+**/dist/
+**/dist_electron/
+**/dist-ssr/
+**/build/
+**/.vite/
+**/.cache/
+**/.turbo/
+
+# --- Logs ---
+**/*.log
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+**/pnpm-debug.log*
+
+# --- Editor / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+
+# --- Electron packaging artifacts ---
+**/*.7z
+**/*.nsis.7z
+**/builder-debug.yml
+**/builder-effective-config.yaml
+
+# --- Playwright ---
+**/playwright-report/
+**/test-results/
+**/.playwright/
+
+# --- Local env / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Optional generated assets safe to regenerate ---
+workspace/app/frontend/public/themes/*/Backup/
+
+# --- Temp ---
+tmp/
+*.tmp

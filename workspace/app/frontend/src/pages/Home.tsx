@@ -5,12 +5,24 @@ import { THEMES } from '../data/themes';
 import { FACTIONS } from '../data/factions';
 import RulesModal from '../components/game/modals/RulesModal';
 import { useGameStore } from '../stores/gameStore';
+import { playMusic, stopMusic } from '../systems/AudioSystem';
+import { hasElectronBridge, quitApp } from '../lib/sharedStorage';
 
 const THEME_STORAGE_KEY = 'conquistador_theme_pref';
 
 export default function Home() {
   const navigate = useNavigate();
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [quitOpen, setQuitOpen] = useState(false);
+  const isDesktop = hasElectronBridge();
+
+  const handleQuit = async () => {
+    const ok = await quitApp();
+    if (!ok) {
+      // Web context : no real "exit" — close tab is the best we can offer.
+      try { window.close(); } catch { /* ignore */ }
+    }
+  };
 
   const [themeId, setThemeId] = useState<string>(() => {
     if (typeof window === 'undefined') return 'medieval';
@@ -20,6 +32,12 @@ export default function Home() {
   useEffect(() => {
     try { window.localStorage.setItem(THEME_STORAGE_KEY, themeId); } catch { /* ignore */ }
   }, [themeId]);
+
+  // Play intro music on mount (one attempt; browser may block until first user interaction).
+  useEffect(() => {
+    playMusic('intro', { loop: true });
+    return () => stopMusic();
+  }, []);
 
   const theme = THEMES[themeId] || THEMES.medieval;
   const factions = Object.values(FACTIONS);
@@ -134,16 +152,65 @@ export default function Home() {
               onClick={() => navigate('/lobby')}
             />
           </div>
+
+          {/* Auto-host dedicated entry */}
+          <div className="mt-3">
+            <button
+              onClick={() => navigate('/autohost')}
+              className="w-full p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 transition-all flex items-center gap-3 group"
+              style={{ ['--home-accent' as any]: acc.primary }}
+            >
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center bg-amber-500/20 border border-amber-500/30 shrink-0">
+                <Globe className="w-6 h-6" style={{ color: acc.primary }} />
+              </div>
+              <div className="flex-1 text-left">
+                <div className="font-black text-sm uppercase tracking-widest" style={{ color: acc.primary }}>Héberger sur ce PC</div>
+                <div className="text-[11px] text-zinc-400">Auto-hébergement — vos amis rejoignent via IP + port + mot de passe (défaut 1998).</div>
+              </div>
+              <span className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded bg-amber-500/20 border border-amber-500/40" style={{ color: acc.primary }}>Nouveau</span>
+            </button>
+          </div>
         </div>
 
         {/* Secondary actions */}
-        <div className="flex flex-wrap items-center justify-center gap-3 w-full max-w-2xl animate-in fade-in duration-700 delay-500">
-          <SmallBtn icon={<MapIcon className="w-4 h-4" />} label="Éditeur Carte" onClick={() => navigate('/editor/territories')} />
-          <SmallBtn icon={<Settings className="w-4 h-4" />} label="Éditeur HUD" onClick={() => navigate('/editor')} />
+        <div className="flex flex-wrap items-center justify-center gap-3 w-full max-w-3xl animate-in fade-in duration-700 delay-500">
+          <SmallBtn icon={<Settings className="w-4 h-4" />} label="Éditeur unifié" onClick={() => navigate('/editor')} />
+          <SmallBtn icon={<MapIcon className="w-4 h-4" />} label="Éditeur Carte (legacy)" onClick={() => navigate('/editor/territories')} />
+          <SmallBtn icon={<Shield className="w-4 h-4" />} label="Ultrareview" onClick={() => navigate('/ultrareview')} />
+          <SmallBtn icon={<Shield className="w-4 h-4" />} label="UltraView — Suivi" onClick={() => navigate('/ultraview')} />
           <SmallBtn icon={<Settings2 className="w-4 h-4" />} label="Règles" onClick={() => setRulesOpen(true)} />
           <SmallBtn icon={<BookOpen className="w-4 h-4" />} label="Tutoriel" onClick={() => alert('Le tutoriel s\'affiche automatiquement lors de votre première partie.')} />
           <SmallBtn icon={<Info className="w-4 h-4" />} label="Crédits" onClick={() => alert('Conquistador (Beta) — Développé par DeepMind Labs.')} />
+          {isDesktop && (
+            <SmallBtn icon={<CloseIcon className="w-4 h-4" />} label="Quitter Conquistador" onClick={() => setQuitOpen(true)} />
+          )}
         </div>
+
+        {/* Quit confirm modal — .exe only */}
+        {quitOpen && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+            <div className="bg-zinc-950 border border-red-500/40 rounded-xl shadow-2xl p-6 max-w-sm w-full clamp-viewport">
+              <h3 className="text-lg font-black uppercase tracking-widest text-red-300 mb-2">Quitter Conquistador ?</h3>
+              <p className="text-sm text-zinc-300 mb-6">
+                L'application va se fermer. Les préférences sont conservées automatiquement.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setQuitOpen(false)}
+                  className="flex-1 py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold uppercase tracking-wider text-sm"
+                >
+                  Annuler
+                </button>
+                <button
+                  onClick={handleQuit}
+                  className="flex-1 py-2 rounded bg-red-600 hover:bg-red-500 text-white font-black uppercase tracking-wider text-sm"
+                >
+                  Quitter
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Info strip : modes + règles */}
         <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-4 animate-in fade-in duration-1000 delay-500">

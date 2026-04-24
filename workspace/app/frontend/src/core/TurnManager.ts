@@ -1,6 +1,35 @@
 import { useGameStore } from '../stores/gameStore';
 import { TurnPhase, GameStatus } from '../models/enums';
 import { eventBus } from './EventBus';
+import { getRule } from '../stores/rulesStore';
+
+/**
+ * Phase-transition timing. ACTION→RESOLUTION→END used to chain synchronously
+ * which made 3 `phase_change` events fire in <1 ms — PhaseFlash and journal
+ * entries for PRODUCTION / CONSUMPTION were effectively invisible. We now
+ * schedule the chained transitions with a configurable delay (default 500 ms,
+ * rule `ui.phaseDisplayMs`) so each phase has time to register visually.
+ */
+let scheduledPhaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePhaseAdvance() {
+  if (scheduledPhaseTimer !== null) {
+    clearTimeout(scheduledPhaseTimer);
+  }
+  const delay = Math.max(100, Math.min(2000, getRule<number>('ui.phaseDisplayMs', 500)));
+  scheduledPhaseTimer = setTimeout(() => {
+    scheduledPhaseTimer = null;
+    TurnManager.advancePhase();
+  }, delay);
+}
+
+/** Cancel any queued auto-advance. Used on game teardown / pause. */
+export function cancelScheduledPhase(): void {
+  if (scheduledPhaseTimer !== null) {
+    clearTimeout(scheduledPhaseTimer);
+    scheduledPhaseTimer = null;
+  }
+}
 
 export class TurnManager {
   static advancePhase() {
@@ -8,7 +37,10 @@ export class TurnManager {
     if (!gameState) return;
     // Safety: once the game has ended, stop advancing phases to avoid
     // phantom turns running under the GameOver modal.
-    if (gameState.status !== GameStatus.PLAYING) return;
+    if (gameState.status !== GameStatus.PLAYING) {
+      cancelScheduledPhase();
+      return;
+    }
 
     const { currentPhase, currentPlayerIndex, players, currentTurn } = gameState;
 
@@ -31,16 +63,15 @@ export class TurnManager {
       case TurnPhase.ACTION:
         setGameState({ currentPhase: TurnPhase.RESOLUTION });
         eventBus.emit('turn:phase_change', { phase: TurnPhase.RESOLUTION });
-        // Chain to RESOLUTION → END → next turn. Without this, the loop stalls
-        // at RESOLUTION (no listener auto-advances from there) and the game
-        // appears frozen after the player clicks "Fin du tour".
-        this.advancePhase();
+        // Chain through RESOLUTION → END → next turn, but leave each phase
+        // visible for `ui.phaseDisplayMs` so the HUD feedback is perceptible.
+        schedulePhaseAdvance();
         break;
 
       case TurnPhase.RESOLUTION:
         setGameState({ currentPhase: TurnPhase.END });
         eventBus.emit('turn:phase_change', { phase: TurnPhase.END });
-        this.advancePhase(); // Auto-skip vers la fin
+        schedulePhaseAdvance();
         break;
 
       case TurnPhase.END:

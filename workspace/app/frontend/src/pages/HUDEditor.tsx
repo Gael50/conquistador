@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
+import { exportJson, importJson } from '../lib/exportHelpers';
 
 export default function HUDEditor() {
   const navigate = useNavigate();
@@ -240,6 +241,34 @@ export default function HUDEditor() {
     alert(`Layout sauvegardé dans le navigateur (localStorage). Le HUD customisé s'appliquera aussitôt, y compris dans le .exe portable.`);
   };
 
+  // Export the current layout as a stand-alone JSON file. Uses the native
+  // save dialog under Electron and remembers the chosen folder so the next
+  // export defaults to the same location (B7/B15).
+  const exportLayoutToFile = async () => {
+    const result = await exportJson('hud', `conquistador-hud-${themeId}`, { themeId, layout });
+    if (result.ok) {
+      alert(result.path ? `Layout exporté vers :\n${result.path}` : 'Layout téléchargé.');
+    } else if (result.reason && result.reason !== 'cancelled') {
+      alert(`Échec export : ${result.reason}`);
+    }
+  };
+
+  const importLayoutFromFile = async () => {
+    const result = await importJson<{ themeId: string; layout: any }>('hud');
+    if (!result.ok) {
+      if (result.reason && result.reason !== 'cancelled') {
+        alert(`Échec import : ${result.reason}`);
+      }
+      return;
+    }
+    if (!result.data || !result.data.layout || !result.data.layout.zones) {
+      alert('Fichier importé invalide : aucune zone HUD détectée.');
+      return;
+    }
+    setLayout(JSON.parse(JSON.stringify(result.data.layout)));
+    alert(`Layout importé depuis :\n${result.path}`);
+  };
+
   const resetLayoutToDefault = () => {
     if (!confirm('Réinitialiser le layout au défaut pour ce thème ?')) return;
     clearThemeLayoutLocal(themeId);
@@ -262,8 +291,27 @@ export default function HUDEditor() {
   };
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex bg-zinc-900 text-white font-sans">
-      
+    <div className="w-screen h-screen overflow-hidden flex flex-col bg-zinc-900 text-white font-sans">
+      {/* Deprecation banner — this stand-alone HUD editor is superseded by the
+           unified editor at `/editor`. The legacy route is kept temporarily so
+           bookmarks still work, but new development happens in UnifiedEditor. */}
+      <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-amber-900/30 border-b border-amber-500/40 text-amber-200 text-xs">
+        <span>
+          ⚠ Éditeur HUD <strong>legacy</strong> — remplacé par l'<button
+            className="underline font-black hover:text-amber-100"
+            onClick={() => navigate('/editor')}
+          >Éditeur unifié</button>. Utilisé uniquement pour compatibilité, sera retiré.
+        </span>
+        <button
+          onClick={() => navigate('/editor')}
+          className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-black uppercase tracking-widest text-[10px]"
+        >
+          Aller à /editor
+        </button>
+      </div>
+
+      <div className="flex-1 flex overflow-hidden">
+
       {/* Sidebar Tools */}
       <div className="w-80 bg-zinc-950 border-r border-zinc-800 p-6 flex flex-col h-full z-50">
         <h1 className="text-xl font-bold mb-6 text-amber-500 uppercase tracking-widest">HUD Editor</h1>
@@ -401,6 +449,22 @@ export default function HUDEditor() {
           >
             Sauvegarder
           </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={exportLayoutToFile}
+              className="py-1.5 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded text-[11px] font-black uppercase tracking-widest text-zinc-300"
+              title="Exporter le layout dans un fichier .json"
+            >
+              Exporter…
+            </button>
+            <button
+              onClick={importLayoutFromFile}
+              className="py-1.5 bg-zinc-900 border border-zinc-700 hover:border-amber-500/60 rounded text-[11px] font-black uppercase tracking-widest text-zinc-300"
+              title="Importer un layout .json"
+            >
+              Importer…
+            </button>
+          </div>
           <button
             onClick={resetLayoutToDefault}
             className="w-full py-1.5 bg-zinc-900 border border-zinc-700 hover:border-red-500/50 rounded text-[11px] font-black uppercase tracking-widest text-zinc-400 hover:text-red-300"
@@ -482,6 +546,7 @@ export default function HUDEditor() {
           })}
         </div>
 
+      </div>
       </div>
     </div>
   );

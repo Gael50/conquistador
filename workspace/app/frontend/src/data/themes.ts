@@ -167,6 +167,76 @@ export function purgeInvalidThemePrefs(): void {
       window.localStorage.setItem('conquistador-game', JSON.stringify(blob));
     }
   } catch { /* ignore corrupted blob; gameStore has its own recovery path */ }
+
+  // Repair every persisted HUD layout : drop coordinates that fell outside
+  // the 1920×1080 source grid. Without this, a layout exported from an
+  // earlier build with a wider canvas can leave modules permanently off
+  // screen on a smaller monitor — the user has no UI affordance to bring
+  // them back.
+  try {
+    repairAllStoredLayouts();
+  } catch (e) {
+    console.warn('[themes] layout repair pass failed', e);
+  }
+}
+
+/**
+ * Bounds for HUD layout coordinates. Matches `defaultLayout.sourceResolution`.
+ * Anything outside is remapped towards the central safe area.
+ */
+const LAYOUT_BOUNDS = { w: 1920, h: 1080 };
+const LAYOUT_SAFE_INSET = 8;
+
+function clampLayoutZone(zone: any): { changed: boolean; zone: any } {
+  if (!zone || typeof zone !== 'object') return { changed: false, zone };
+  let changed = false;
+  const out: any = { ...zone };
+  const w = Math.max(20, Math.min(LAYOUT_BOUNDS.w - LAYOUT_SAFE_INSET * 2, Number.isFinite(zone.width) ? zone.width : 100));
+  const h = Math.max(20, Math.min(LAYOUT_BOUNDS.h - LAYOUT_SAFE_INSET * 2, Number.isFinite(zone.height) ? zone.height : 60));
+  if (w !== zone.width) { out.width = w; changed = true; }
+  if (h !== zone.height) { out.height = h; changed = true; }
+  const maxX = LAYOUT_BOUNDS.w - w - LAYOUT_SAFE_INSET;
+  const maxY = LAYOUT_BOUNDS.h - h - LAYOUT_SAFE_INSET;
+  const x = Math.max(LAYOUT_SAFE_INSET, Math.min(maxX, Number.isFinite(zone.x) ? zone.x : LAYOUT_SAFE_INSET));
+  const y = Math.max(LAYOUT_SAFE_INSET, Math.min(maxY, Number.isFinite(zone.y) ? zone.y : LAYOUT_SAFE_INSET));
+  if (x !== zone.x) { out.x = x; changed = true; }
+  if (y !== zone.y) { out.y = y; changed = true; }
+  return { changed, zone: out };
+}
+
+/**
+ * Walk every `conquistador_layout_*` key in localStorage and rewrite zones
+ * whose coordinates fall outside the source grid. Logs a warning per key
+ * that needed repair so out-of-bound configs are visible during dev.
+ */
+function repairAllStoredLayouts(): void {
+  if (typeof window === 'undefined') return;
+  const toRewrite: Array<{ key: string; data: any }> = [];
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i);
+    if (!key || !key.startsWith(LAYOUT_STORAGE_PREFIX)) continue;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) continue;
+    let data: any;
+    try { data = JSON.parse(raw); } catch { continue; }
+    if (!data || !data.zones || typeof data.zones !== 'object') continue;
+    let anyChanged = false;
+    const repairedZones: Record<string, any> = {};
+    for (const [zoneName, zone] of Object.entries<any>(data.zones)) {
+      const { changed, zone: clamped } = clampLayoutZone(zone);
+      if (changed) anyChanged = true;
+      repairedZones[zoneName] = clamped;
+    }
+    if (anyChanged) {
+      toRewrite.push({ key, data: { ...data, zones: repairedZones } });
+    }
+  }
+  for (const { key, data } of toRewrite) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(data));
+      console.warn('[themes] repaired out-of-bounds zones in layout', { key });
+    } catch { /* quota / private mode */ }
+  }
 }
 
 /**

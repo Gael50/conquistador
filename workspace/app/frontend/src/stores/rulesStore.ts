@@ -98,6 +98,18 @@ export const RULES_CATALOG: RuleDef[] = [
     description: 'Fraction de production retirée aux territoires coupés de la capitale.',
     kind: 'number', defaultValue: 0.5, min: 0.1, max: 0.9, step: 0.05, category: 'economy',
   },
+  {
+    id: 'loyalty.enabled',
+    label: 'Loyauté + rébellion',
+    description: 'Active la jauge de loyauté ; un territoire en révolte perd 20% d\'habitants et 25% de soldats.',
+    kind: 'bool', defaultValue: true, category: 'economy',
+  },
+  {
+    id: 'weather.enabled',
+    label: 'Météo régionale',
+    description: 'Tirage d\'un événement météo par tour, affectant une seule région à la fois.',
+    kind: 'bool', defaultValue: true, category: 'economy',
+  },
 
   // Diplomacy
   {
@@ -140,12 +152,89 @@ export const RULES_CATALOG: RuleDef[] = [
     description: 'Sauvegarde automatique en fin de tour complet (solo/hotseat).',
     kind: 'bool', defaultValue: true, category: 'misc',
   },
+  {
+    id: 'ui.phaseDisplayMs',
+    label: 'Durée d\'affichage des phases (ms)',
+    description: 'Délai entre deux phases auto-enchaînées (ACTION→RESOLUTION→END). Plus la valeur est haute, plus les phases sont visibles.',
+    kind: 'number', defaultValue: 500, min: 100, max: 2000, step: 50, category: 'misc',
+  },
+];
+
+/**
+ * Curated rule presets — apply with one click before starting a match.
+ * Each preset only overrides the rules listed in its `overrides` map ;
+ * every other rule keeps its current value so the player's tweaks are
+ * preserved.
+ */
+export type RulePresetId = 'classic' | 'fast' | 'total_war' | 'economic';
+
+export interface RulePreset {
+  id: RulePresetId;
+  label: string;
+  description: string;
+  overrides: Record<string, boolean | number>;
+}
+
+export const RULE_PRESETS: RulePreset[] = [
+  {
+    id: 'classic',
+    label: 'Classique',
+    description: 'Valeurs par défaut équilibrées. Idéal pour découvrir le jeu.',
+    overrides: {
+      'victory.majorityTurnsRequired': 3,
+      'victory.majorityRatio': 0.6,
+      'combat.maxAssaultsPerTurn': 1,
+      'economy.naturalGrowthRate': 0.05,
+      'economy.randomEventChance': 0.2,
+      'economy.supplyLinesEnabled': true,
+      'economy.supplyMalusRatio': 0.5,
+      'loyalty.enabled': true,
+      'weather.enabled': true,
+      'ui.phaseDisplayMs': 500,
+    },
+  },
+  {
+    id: 'fast',
+    label: 'Rapide',
+    description: 'Phases rapides, victoires en moins de tours. Pour des parties courtes.',
+    overrides: {
+      'victory.majorityTurnsRequired': 2,
+      'victory.collapseTurnsRequired': 3,
+      'economy.naturalGrowthRate': 0.08,
+      'ui.phaseDisplayMs': 250,
+    },
+  },
+  {
+    id: 'total_war',
+    label: 'Total War',
+    description: 'Pas d\'alliance, pas de paix, 2 assauts par tour. Le sang coule.',
+    overrides: {
+      'combat.maxAssaultsPerTurn': 2,
+      'combat.randomnessAmplitude': 0.20,
+      'diplomacy.alliancesEnabled': false,
+      'diplomacy.peaceEnabled': false,
+      'economy.supplyMalusRatio': 0.65,
+    },
+  },
+  {
+    id: 'economic',
+    label: 'Économique',
+    description: 'Croissance accélérée, événements rares, victoire par accumulation.',
+    overrides: {
+      'economy.naturalGrowthRate': 0.10,
+      'economy.randomEventChance': 0.10,
+      'victory.majorityTurnsRequired': 5,
+      'loyalty.enabled': true,
+      'weather.enabled': false,
+    },
+  },
 ];
 
 interface RulesStore {
   rules: Record<string, boolean | number>;
   set: (id: string, value: boolean | number) => void;
   reset: () => void;
+  applyPreset: (id: RulePresetId) => void;
   get: <T extends boolean | number>(id: string, fallback?: T) => T;
 }
 
@@ -181,6 +270,15 @@ export const useRulesStore = create<RulesStore>((set, get) => ({
     const defaults = Object.fromEntries(RULES_CATALOG.map(r => [r.id, r.defaultValue])) as Record<string, boolean | number>;
     set({ rules: defaults });
     persist(defaults);
+  },
+  applyPreset: (id) => {
+    const preset = RULE_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    // Merge over current values so every rule not listed in the preset
+    // keeps the player's prior tweak instead of snapping back to default.
+    const next = { ...get().rules, ...preset.overrides };
+    set({ rules: next });
+    persist(next);
   },
   get: <T extends boolean | number>(id: string, fallback?: T): T => {
     const v = get().rules[id];

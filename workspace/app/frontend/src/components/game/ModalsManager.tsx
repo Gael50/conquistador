@@ -6,6 +6,8 @@ import FactionPowerModal from './modals/FactionPowerModal';
 import RulesModal from './modals/RulesModal';
 import RelationsModal from './modals/RelationsModal';
 import IntelligenceModal from './modals/IntelligenceModal';
+import GraphicsModal from './modals/GraphicsModal';
+import MovementModal from './modals/MovementModal';
 
 export default function ModalsManager() {
   const activeModal = useGameStore(s => s.activeModal);
@@ -27,6 +29,8 @@ export default function ModalsManager() {
         {activeModal === 'rules' && <RulesModal />}
         {activeModal === 'relations' && <RelationsModal />}
         {activeModal === 'intelligence' && <IntelligenceModal />}
+        {activeModal === 'graphics' && <GraphicsModal />}
+        {activeModal === 'movement' && <MovementModal />}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import {
   Eye, EyeOff, Grid, Undo2, Plus, Trash2,
 } from 'lucide-react';
 import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
+import { exportJson, importJson } from '../lib/exportHelpers';
 import { generateTerritories } from '../data/territories';
 import {
   loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, toNathanConfig,
@@ -187,6 +188,30 @@ export default function UnifiedEditor() {
     saveThemeLayoutLocal(themeId, layout);
     alert('Layout HUD sauvegardé (localStorage).');
   };
+
+  // Disk export of the current HUD layout. Reuses the central export helper
+  // so the OS dialog defaults to the last-used folder (B7/B15).
+  const exportLayoutToFile = async () => {
+    const result = await exportJson('hud', `conquistador-hud-${themeId}`, { themeId, layout });
+    if (result.ok) {
+      alert(result.path ? `Layout HUD exporté vers :\n${result.path}` : 'Layout téléchargé.');
+    } else if (result.reason && result.reason !== 'cancelled') {
+      alert(`Échec export HUD : ${result.reason}`);
+    }
+  };
+  const importLayoutFromFile = async () => {
+    const result = await importJson<{ themeId: string; layout: any }>('hud');
+    if (!result.ok) {
+      if (result.reason && result.reason !== 'cancelled') alert(`Échec import HUD : ${result.reason}`);
+      return;
+    }
+    if (!result.data?.layout?.zones) {
+      alert('Fichier importé invalide : aucune zone HUD détectée.');
+      return;
+    }
+    setLayout(JSON.parse(JSON.stringify(result.data.layout)));
+    alert(`Layout HUD importé depuis :\n${result.path}`);
+  };
   const resetLayout = () => {
     if (!confirm('Réinitialiser le layout HUD pour ce thème ?')) return;
     clearThemeLayoutLocal(themeId);
@@ -231,6 +256,39 @@ export default function UnifiedEditor() {
     setTerritories(prev => prev.filter(t => t.id !== id));
     if (selectedTerritoryId === id) setSelectedTerritoryId(null);
   };
+  // Duplicate the current selection. Polygon and position are offset by
+  // (+24, +24) so the copy doesn't sit exactly on top of the source. The
+  // new id is auto-generated from the highest existing `tNN` index.
+  const duplicateTerritory = (id: string) => {
+    const src = territories.find(t => t.id === id);
+    if (!src) return;
+    const nums = territories.map(t => parseInt(t.id.replace(/^t/, ''), 10)).filter(n => !isNaN(n));
+    const nextNum = nums.length ? Math.max(...nums) + 1 : 1;
+    const newId = `t${String(nextNum).padStart(2, '0')}`;
+    const offsetPolygon = (poly?: string) => {
+      if (!poly) return poly;
+      return poly.trim().split(/\s+/).map(pair => {
+        const [x, y] = pair.split(',').map(Number);
+        return `${(x || 0) + 24},${(y || 0) + 24}`;
+      }).join(' ');
+    };
+    const copy = {
+      ...src,
+      id: newId,
+      name: `${src.name} (copie)`,
+      isCapital: false,
+      ownerId: null,
+      habitants: 10,
+      soldats: 0,
+      fermiers: 0,
+      position: { x: src.position.x + 24, y: src.position.y + 24 },
+      svgPolygon: offsetPolygon(src.svgPolygon),
+      svgPath: undefined, // path duplication non triviale ; on retombe sur polygone
+      neighbors: [],      // les voisins doivent être re-déclarés manuellement
+    };
+    setTerritories(prev => [...prev, copy]);
+    setSelectedTerritoryId(newId);
+  };
   const toggleTerritoryVisible = (id: string) => {
     setTerritories(prev => prev.map(t => t.id === id ? { ...t, visible: t.visible === false ? true : false } : t));
   };
@@ -242,6 +300,31 @@ export default function UnifiedEditor() {
     const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
     saveThemeMapConfigLocal(themeId, cfg);
     alert('Territoires sauvegardés (localStorage).');
+  };
+
+  const exportTerritoriesToFile = async () => {
+    const themeMapImage = getTheme(themeId).assets.backgroundTexture || undefined;
+    const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
+    const result = await exportJson('territory', `conquistador-territories-${themeId}`, { themeId, cfg });
+    if (result.ok) {
+      alert(result.path ? `Territoires exportés vers :\n${result.path}` : 'Territoires téléchargés.');
+    } else if (result.reason && result.reason !== 'cancelled') {
+      alert(`Échec export territoires : ${result.reason}`);
+    }
+  };
+  const importTerritoriesFromFile = async () => {
+    const result = await importJson<{ themeId: string; cfg: any }>('territory');
+    if (!result.ok) {
+      if (result.reason && result.reason !== 'cancelled') alert(`Échec import territoires : ${result.reason}`);
+      return;
+    }
+    const cfg = result.data?.cfg;
+    if (!cfg || !Array.isArray(cfg.territories)) {
+      alert('Fichier importé invalide : aucune liste de territoires détectée.');
+      return;
+    }
+    setTerritories(territoriesFromNathanConfig(cfg));
+    alert(`Territoires importés depuis :\n${result.path}`);
   };
 
   // SVG filter for bg removal (CSS filters won't do chroma-key; use svg filter)
@@ -296,6 +379,8 @@ export default function UnifiedEditor() {
               resetLayout={resetLayout}
               undo={undo}
               pushHist={pushHist}
+              exportToFile={exportLayoutToFile}
+              importFromFile={importLayoutFromFile}
             />
           )}
           {tab === 'territories' && (
@@ -308,6 +393,9 @@ export default function UnifiedEditor() {
               toggleVisible={toggleTerritoryVisible}
               patch={patchTerritory}
               save={saveTerritories}
+              exportToFile={exportTerritoriesToFile}
+              importFromFile={importTerritoriesFromFile}
+              duplicate={duplicateTerritory}
             />
           )}
           {tab === 'map' && (
@@ -456,7 +544,7 @@ function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: ()
 }
 
 /* ===================== HUD PANEL ===================== */
-function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout, resetLayout, undo, pushHist }: any) {
+function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout, resetLayout, undo, pushHist, exportToFile, importFromFile }: any) {
   const updateField = (field: string, value: number | boolean | string) => {
     if (!selectedZone) return;
     pushHist(layout);
@@ -549,6 +637,16 @@ function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout
         <ToolBtn label="Preset +" icon={<Save className="w-3.5 h-3.5" />} onClick={savePreset} />
         <ToolBtn label="Charger preset" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={loadPreset} />
       </div>
+      {(exportToFile || importFromFile) && (
+        <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-1.5">
+          {exportToFile && (
+            <ToolBtn label="Exporter fichier…" icon={<Save className="w-3.5 h-3.5" />} onClick={exportToFile} />
+          )}
+          {importFromFile && (
+            <ToolBtn label="Importer fichier…" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={importFromFile} />
+          )}
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
         <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Zones ({Object.keys(layout.zones).length})</div>
@@ -686,10 +784,31 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
       }));
     } else if (dragState.current.kind === 'vertex') {
       const { id, pointIndex, origPoly } = dragState.current;
+      // Hold Shift while dragging to snap the vertex onto a 15° angle ray
+      // anchored at the previous vertex. Falls back to free placement when
+      // the shift key is released. Hold Alt+Shift for a finer 5° grid.
+      const snapDegrees = e.shiftKey ? (e.altKey ? 5 : 15) : 0;
       setTerritories(prev => prev.map(t => {
         if (t.id !== id) return t;
         const pts = parsePoints(origPoly);
-        if (pts[pointIndex]) pts[pointIndex] = { x: cur.x, y: cur.y };
+        if (!pts[pointIndex]) return t;
+        let nextPoint = { x: cur.x, y: cur.y };
+        if (snapDegrees > 0) {
+          const anchor = pts[(pointIndex - 1 + pts.length) % pts.length];
+          const dx = nextPoint.x - anchor.x;
+          const dy = nextPoint.y - anchor.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.001) {
+            const rawAngle = Math.atan2(dy, dx) * (180 / Math.PI);
+            const snappedAngle = Math.round(rawAngle / snapDegrees) * snapDegrees;
+            const rad = (snappedAngle * Math.PI) / 180;
+            nextPoint = {
+              x: anchor.x + Math.cos(rad) * dist,
+              y: anchor.y + Math.sin(rad) * dist,
+            };
+          }
+        }
+        pts[pointIndex] = nextPoint;
         return { ...t, svgPolygon: pointsToString(pts) };
       }));
     }
@@ -771,11 +890,20 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
             })}
             {/* Vertex handles */}
             {pts.map((p, i) => (
-              <g key={`vx-${selected.id}-${i}`}>
+              <g key={`vx-${selected.id}-${i}`} className="vertex-handle-group">
+                {/* Soft halo so the handle is visible even on bright background */}
+                <circle
+                  cx={p.x} cy={p.y} r={10}
+                  fill="rgba(245,158,11,0.25)"
+                  stroke="rgba(245,158,11,0.55)"
+                  strokeWidth={1}
+                  pointerEvents="none"
+                  className="vertex-handle-halo"
+                />
                 <rect
                   x={p.x - 6} y={p.y - 6} width={12} height={12}
                   fill="#d4af37" stroke="#000" strokeWidth={1.5}
-                  className="cursor-grab"
+                  className="cursor-grab vertex-handle-rect"
                   onPointerDown={(e) => onVertexDown(e, selected, i)}
                   onContextMenu={(e) => { e.preventDefault(); removePoint(selected, i); }}
                 >
@@ -791,13 +919,34 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
 }
 
 /* ================ TERRITORIES PANEL ================ */
-function TerritoriesPanel({ territories, selectedId, setSelectedId, add, remove, toggleVisible, patch, save }: any) {
+function TerritoriesPanel({ territories, selectedId, setSelectedId, add, remove, toggleVisible, patch, save, exportToFile, importFromFile, duplicate }: any) {
   const selected = territories.find((t: Territory) => t.id === selectedId);
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-2">
         <ToolBtn icon={<Plus className="w-3.5 h-3.5" />} label="Ajouter" onClick={add} />
+        {duplicate && (
+          <ToolBtn
+            icon={<Plus className="w-3.5 h-3.5" />}
+            label="Dupliquer"
+            onClick={() => selectedId && duplicate(selectedId)}
+          />
+        )}
         <ToolBtn icon={<Save className="w-3.5 h-3.5" />} label="Sauver" onClick={save} />
+        {exportToFile && <ToolBtn icon={<Save className="w-3.5 h-3.5" />} label="Exporter…" onClick={exportToFile} />}
+        {importFromFile && <ToolBtn icon={<RotateCcw className="w-3.5 h-3.5" />} label="Importer…" onClick={importFromFile} />}
+      </div>
+      {/* Hint visible — exposes the vertex-edit feature so the player knows
+           the polygon shape can actually be remodelled (B9). Wording matches
+           the real handlers wired in TerritorySvgLayer. */}
+      <div className="px-3 py-2 text-[10px] leading-snug text-amber-200/90 border-b border-zinc-800 bg-amber-500/10">
+        <div className="font-black uppercase tracking-widest text-amber-300 mb-1">Remodeler la forme</div>
+        <ul className="space-y-0.5 text-zinc-300">
+          <li>⬤ <span className="text-amber-200">Drag</span> d'une poignée jaune pour <strong>bouger un sommet</strong></li>
+          <li>⬤ <span className="text-emerald-300">Double-clic</span> sur un point vert pour <strong>ajouter un sommet</strong></li>
+          <li>⬤ <span className="text-red-300">Clic droit</span> sur une poignée jaune pour <strong>retirer un sommet</strong></li>
+          <li>⬤ <span className="text-cyan-200">Shift</span> pendant le drag = snap 15° · <span className="text-cyan-200">Alt+Shift</span> = snap 5°</li>
+        </ul>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
         {territories.map((t: Territory) => (

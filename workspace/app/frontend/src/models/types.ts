@@ -53,6 +53,13 @@ export interface VictoryConfig {
 
 export type TaxLevel = 'low' | 'normal' | 'high';
 
+/**
+ * Strategic doctrines — chosen once per faction, provides a passive bias
+ * for the rest of the match. The actual numbers are owned by
+ * `DoctrineSystem`. Optional in the type so existing saves still load.
+ */
+export type DoctrineId = 'economic' | 'military' | 'diplomatic' | 'scholarly' | 'cultural';
+
 export interface Player {
   id: string;
   name: string;
@@ -70,6 +77,8 @@ export interface Player {
   turnState: PlayerTurnState;
   /** Current tax policy. Affects argent yield and population growth rate. */
   taxLevel: TaxLevel;
+  /** Selected long-term strategic doctrine. Null = unspecialised. */
+  doctrineId?: DoctrineId | null;
 }
 
 export interface ResourcePool {
@@ -181,6 +190,15 @@ export interface Territory {
   sabotaged: boolean;
   sabotageRemaining: number;
   productionBonus: boolean;
+
+  /**
+   * Loyalty 0..100. New territories start at 70. Drops with high taxation
+   * and supply cuts ; recovers slowly under low/normal tax. Below
+   * `LOYALTY_REBELLION_THRESHOLD` (25) the territory triggers a rebellion.
+   * Optional in the type so old persisted blobs do not need migration —
+   * the LoyaltySystem normalises any missing value to 70 on first read.
+   */
+  loyalty?: number;
 }
 
 export interface BuildingDefinition {

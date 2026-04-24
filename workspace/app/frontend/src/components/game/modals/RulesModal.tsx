@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useGameStore } from '../../../stores/gameStore';
-import { RULES_CATALOG, useRulesStore, RuleDef } from '../../../stores/rulesStore';
-import { X, Settings2, RotateCcw } from 'lucide-react';
+import { RULES_CATALOG, useRulesStore, RuleDef, RULE_PRESETS, RulePresetId } from '../../../stores/rulesStore';
+import { X, Settings2, RotateCcw, Sparkles } from 'lucide-react';
 
 interface RulesModalProps {
   onClose?: () => void;
@@ -24,6 +24,7 @@ export default function RulesModal({ onClose }: RulesModalProps = {}) {
   const rules = useRulesStore(s => s.rules);
   const setRule = useRulesStore(s => s.set);
   const resetRules = useRulesStore(s => s.reset);
+  const applyPreset = useRulesStore(s => s.applyPreset);
   const [category, setCategory] = useState<RuleDef['category']>('victory');
 
   const grouped = useMemo(() => {
@@ -55,6 +56,26 @@ export default function RulesModal({ onClose }: RulesModalProps = {}) {
             <X className="w-5 h-5" />
           </button>
         </div>
+      </div>
+
+      {/* Preset selector — one-click apply curated rule sets. Hovering a
+           preset surfaces its description in the title attribute ; the row
+           is responsive (wraps on narrow viewports) so it never escapes
+           the modal width. */}
+      <div className="flex flex-wrap items-center gap-2 px-5 py-3 bg-zinc-900/40 border-b border-zinc-800">
+        <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-zinc-500">
+          <Sparkles className="w-3 h-3 text-amber-400" /> Presets
+        </span>
+        {RULE_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            title={preset.description}
+            onClick={() => applyPreset(preset.id as RulePresetId)}
+            className="px-2 py-1 rounded border border-zinc-700 bg-zinc-950 hover:border-amber-500/60 hover:bg-amber-500/10 text-[11px] font-black uppercase tracking-widest text-zinc-300 hover:text-amber-200 transition-colors"
+          >
+            {preset.label}
+          </button>
+        ))}
       </div>
 
       {/* Category tabs */}

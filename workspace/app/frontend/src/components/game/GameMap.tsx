@@ -3,11 +3,14 @@ import { useFxStore } from '../../stores/fxStore';
 import { Territory } from '../../models/types';
 import { THEMES, getTheme } from '../../data/themes';
 import { loadThemeMapConfig, resolveMapImageUrl, MapConfig } from '../../data/mapConfig';
-import { Sword, Users } from 'lucide-react';
+import { Sword, Users, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { resolveTerritoryStates } from '../../core/territoryState';
+import { computeSuppliedTerritories } from '../../systems/SupplySystem';
+import { getRule } from '../../stores/rulesStore';
 
 const MAP_BG_STORAGE_KEY = 'conquistador_map_bg_visible';
+const MAP_SUPPLY_STORAGE_KEY = 'conquistador_map_supply_visible';
 
 const FX_COLORS: Record<string, string> = {
   combat: 'rgba(239,68,68,0.55)',
@@ -17,6 +20,9 @@ const FX_COLORS: Record<string, string> = {
   sabotage: 'rgba(168,85,247,0.55)',
   diplomacy: 'rgba(59,130,246,0.45)',
   exchange: 'rgba(16,185,129,0.45)',
+  // Conquest = gold ring overlay so the territory swap is obvious even
+  // without reading the journal. Pairs with the FX label "★ Conquis".
+  conquest: 'rgba(245,158,11,0.75)',
 };
 
 export default function GameMap() {
@@ -36,6 +42,28 @@ export default function GameMap() {
     } catch { /* ignore */ }
     return true;
   });
+
+  // Supply lines overlay — off by default. Enabled via the small toggle
+  // pinned at the bottom-left of the map. Persists across reloads so the
+  // player can keep it on as part of their HUD profile.
+  const [supplyVisible, setSupplyVisible] = useState<boolean>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const raw = window.localStorage.getItem(MAP_SUPPLY_STORAGE_KEY);
+        return raw === '1';
+      }
+    } catch { /* ignore */ }
+    return false;
+  });
+  const toggleSupply = () => {
+    const next = !supplyVisible;
+    setSupplyVisible(next);
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(MAP_SUPPLY_STORAGE_KEY, next ? '1' : '0');
+      }
+    } catch { /* ignore */ }
+  };
 
   // Runtime map image URL resolved from the theme's territories_config.json.
   // Falls back to the theme's legacy `backgroundTexture` when no config image
@@ -82,6 +110,17 @@ export default function GameMap() {
     fxByTerritory.set(fx.territoryId, fx);
   }
 
+  // Supply state for the active player. Computed once per render and only
+  // when the overlay is enabled — the BFS is cheap (≤ ~20 territories) but
+  // there's no point spending it when the user has the layer hidden.
+  const supplyEnabled = supplyVisible && getRule<boolean>('economy.supplyLinesEnabled', true);
+  const suppliedIds = (supplyEnabled && currentPlayer)
+    ? computeSuppliedTerritories(gameState.territories, currentPlayer.id)
+    : null;
+  const myCapital = currentPlayer
+    ? gameState.territories.find(t => t.ownerId === currentPlayer.id && t.isCapital)
+    : null;
+
   return (
     <div className="w-full h-full relative flex items-center justify-center p-[2%] rounded-lg overflow-hidden ring-1 ring-white/5 bg-black/25 shadow-[inset_0_0_40px_rgba(0,0,0,0.55)]">
 
@@ -118,11 +157,50 @@ export default function GameMap() {
       })()}
 
       {/* 2. THE SVG POLYGON LAYER */}
-      <svg 
-        className="absolute inset-0 w-full h-full z-10" 
-        viewBox="0 0 900 700" 
+      <svg
+        className="absolute inset-0 w-full h-full z-10"
+        viewBox="0 0 900 700"
         preserveAspectRatio="xMidYMid meet"
       >
+        {/* Supply line overlay — drawn UNDER territories so labels remain
+             readable. A dashed amber link goes from the capital to every
+             owned territory the BFS reached ; cut-off territories get a
+             pulsing red ring. Toggled by `supplyVisible`. */}
+        {suppliedIds && currentPlayer && myCapital && (
+          <g pointerEvents="none">
+            {gameState.territories
+              .filter(t => t.ownerId === currentPlayer.id && t.id !== myCapital.id)
+              .map(t => {
+                const supplied = suppliedIds.has(t.id);
+                return (
+                  <line
+                    key={`supply-${t.id}`}
+                    x1={myCapital.position.x}
+                    y1={myCapital.position.y}
+                    x2={t.position.x}
+                    y2={t.position.y}
+                    stroke={supplied ? 'rgba(245,158,11,0.55)' : 'rgba(239,68,68,0.55)'}
+                    strokeWidth={supplied ? 1.5 : 2}
+                    strokeDasharray={supplied ? '4 6' : '6 3'}
+                  />
+                );
+              })}
+            {gameState.territories
+              .filter(t => t.ownerId === currentPlayer.id && !suppliedIds.has(t.id))
+              .map(t => (
+                <circle
+                  key={`cutoff-${t.id}`}
+                  cx={t.position.x}
+                  cy={t.position.y}
+                  r={26}
+                  fill="none"
+                  stroke="rgba(239,68,68,0.7)"
+                  strokeWidth={2}
+                  className="supply-cutoff-ring"
+                />
+              ))}
+          </g>
+        )}
         {gameState.territories.map(t => {
           // Skip hidden territories (editor can flag `visible = false`)
           if (t.visible === false) return null;
@@ -166,27 +244,32 @@ export default function GameMap() {
                   onClick={onClick}
                 />
               )}
-              {fx && (
-                t.svgPath ? (
+              {fx && (() => {
+                const isConquest = fx.kind === 'conquest';
+                const fxClass = isConquest ? 'fx-conquest' : '';
+                const fxStyle = isConquest ? undefined : { animation: 'fxPulse 1.5s ease-out forwards' };
+                return t.svgPath ? (
                   <path
                     d={t.svgPath}
                     fill={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.4)'}
                     stroke={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.8)'}
-                    strokeWidth={3}
+                    strokeWidth={isConquest ? 5 : 3}
                     pointerEvents="none"
-                    style={{ animation: 'fxPulse 1.5s ease-out forwards' }}
+                    className={fxClass}
+                    style={fxStyle}
                   />
                 ) : (
                   <polygon
                     points={t.svgPolygon}
                     fill={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.4)'}
                     stroke={FX_COLORS[fx.kind] || 'rgba(255,255,255,0.8)'}
-                    strokeWidth={3}
+                    strokeWidth={isConquest ? 5 : 3}
                     pointerEvents="none"
-                    style={{ animation: 'fxPulse 1.5s ease-out forwards' }}
+                    className={fxClass}
+                    style={fxStyle}
                   />
-                )
-              )}
+                );
+              })()}
             </g>
           );
         })}
@@ -238,6 +321,24 @@ export default function GameMap() {
             </div>
           );
         })}
+      </div>
+
+      {/* Overlay toggles — anchored to the bottom-left so they never collide
+           with the journal (bottom-left is reserved by the editor zones too,
+           but only on hover). Pure UX widget, never blocks territory clicks. */}
+      <div className="absolute bottom-2 left-2 z-30 flex flex-col gap-1 pointer-events-auto">
+        <button
+          onClick={toggleSupply}
+          title={supplyVisible ? 'Masquer les lignes de ravitaillement' : 'Afficher les lignes de ravitaillement'}
+          aria-pressed={supplyVisible}
+          className={`flex items-center gap-1 px-2 py-1 rounded border text-[0.6vw] font-black uppercase tracking-widest transition-colors
+            ${supplyVisible
+              ? 'bg-amber-500/30 border-amber-400 text-amber-100'
+              : 'bg-zinc-900/80 border-zinc-700 text-zinc-400 hover:border-amber-500/40 hover:text-amber-200'}`}
+        >
+          <Link2 className="w-3 h-3" />
+          Ravito
+        </button>
       </div>
     </div>
   );

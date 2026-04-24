@@ -21,6 +21,12 @@ type AudioCueName =
   | 'sfx:explosion' | 'sfx:click' | 'sfx:victory' | 'sfx:diplomacy' | 'sfx:espionage';
 
 const THROTTLE_MS = 150;
+/**
+ * LRU cache for HTMLAudioElement — long-running matches could otherwise
+ * keep growing the cache as new SFX variants appeared. Cap to 16 entries
+ * and evict the oldest on overflow.
+ */
+const ELEMENT_CACHE_MAX = 16;
 const elementCache = new Map<string, HTMLAudioElement>();
 const missingUrls = new Set<string>();
 const lastPlayed = new Map<AudioCueName, number>();
@@ -28,6 +34,17 @@ let currentMusic: HTMLAudioElement | null = null;
 let currentMusicCue: AudioCueName | null = null;
 let currentMusicOpts: { loop: boolean; volumeMult: number } = { loop: true, volumeMult: 1 };
 let unlocked = false;
+/**
+ * When a `theme:*` cue cannot be played (all variants missing), fall back
+ * to the intro music so the player still gets an ambient track instead of
+ * silence. Map is consulted only at playback time.
+ */
+const FALLBACK_CUES: Partial<Record<AudioCueName, AudioCueName>> = {
+  'theme:medieval': 'intro',
+  'theme:futuristic': 'intro',
+  'theme:apocalyptic': 'intro',
+  'theme:space': 'intro',
+};
 
 /**
  * Audio bank — each cue can expose multiple files. For music cues the
@@ -104,27 +121,66 @@ function unlockAudio() {
 function getOrLoad(url: string): HTMLAudioElement | null {
   if (missingUrls.has(url)) return null;
   let el = elementCache.get(url);
-  if (!el) {
-    el = new Audio(url);
-    el.preload = 'auto';
-    el.onerror = () => {
-      missingUrls.add(url);
-      elementCache.delete(url);
-      // If this was the currently-playing music, transparently retry with a
-      // different variant from the same cue. This fixes the "music plays
-      // sometimes" bug: when the first random pick is a missing file the
-      // browser fires `error` silently, and we now recover automatically.
-      if (currentMusic === el && currentMusicCue) {
-        const cue = currentMusicCue;
-        const opts = currentMusicOpts;
-        currentMusic = null;
-        // Defer to next tick so the error handler finishes before replay.
-        setTimeout(() => playMusic(cue, opts), 0);
-      }
-    };
+  if (el) {
+    // Refresh LRU ordering by re-inserting at the tail.
+    elementCache.delete(url);
     elementCache.set(url, el);
+    return el;
+  }
+  el = new Audio(url);
+  el.preload = 'auto';
+  el.onerror = () => {
+    missingUrls.add(url);
+    elementCache.delete(url);
+    // If this was the currently-playing music, transparently retry with a
+    // different variant from the same cue. This fixes the "music plays
+    // sometimes" bug: when the first random pick is a missing file the
+    // browser fires `error` silently, and we now recover automatically.
+    if (currentMusic === el && currentMusicCue) {
+      const cue = currentMusicCue;
+      const opts = currentMusicOpts;
+      currentMusic = null;
+      // Defer to next tick so the error handler finishes before replay.
+      setTimeout(() => playMusic(cue, opts), 0);
+    }
+  };
+  elementCache.set(url, el);
+  // Evict the oldest entry when the cache grows past the cap.
+  if (elementCache.size > ELEMENT_CACHE_MAX) {
+    const oldestKey = elementCache.keys().next().value as string | undefined;
+    if (oldestKey !== undefined) {
+      const oldest = elementCache.get(oldestKey);
+      try { oldest?.pause(); } catch { /* ignore */ }
+      elementCache.delete(oldestKey);
+    }
   }
   return el;
+}
+
+/**
+ * Probe every URL in AUDIO_BANK with a HEAD request so missing files are
+ * recorded before the first cue is requested. Runs asynchronously at boot
+ * and never blocks the loading screen — cues simply cannot play missing
+ * files anyway, so marking them upfront just avoids the silent-failure
+ * window where the player hears nothing until the first `error` event.
+ */
+export async function probeAudioBank(): Promise<void> {
+  if (typeof fetch !== 'function') return;
+  const seen = new Set<string>();
+  const probes: Promise<void>[] = [];
+  for (const pool of Object.values(AUDIO_BANK)) {
+    for (const raw of pool) {
+      const url = assetUrl(raw);
+      if (seen.has(url)) continue;
+      seen.add(url);
+      probes.push(
+        fetch(url, { method: 'HEAD' })
+          .then(res => { if (!res.ok) missingUrls.add(url); })
+          .catch(() => { missingUrls.add(url); }),
+      );
+    }
+  }
+  await Promise.allSettled(probes);
 }
 
 export function playMusic(cue: AudioCueName, { loop = true, volumeMult = 1 }: { loop?: boolean; volumeMult?: number } = {}) {
@@ -135,7 +191,15 @@ export function playMusic(cue: AudioCueName, { loop = true, volumeMult = 1 }: { 
   currentMusicCue = cue;
   currentMusicOpts = { loop, volumeMult };
   if (prefs.muted) return;
-  const url = pickVariant(cue);
+  let url = pickVariant(cue);
+  // No playable variant — try a fallback cue (e.g. theme:* → intro) so the
+  // player still gets some music instead of silence.
+  if (!url) {
+    const fallback = FALLBACK_CUES[cue];
+    if (fallback && fallback !== cue) {
+      url = pickVariant(fallback);
+    }
+  }
   if (!url) return;
   if (currentMusic) {
     try { currentMusic.pause(); currentMusic.currentTime = 0; } catch { /* ignore */ }

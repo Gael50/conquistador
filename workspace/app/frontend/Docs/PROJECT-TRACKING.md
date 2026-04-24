@@ -2,33 +2,42 @@
 
 > Source de vérité opérationnelle pour le projet Conquistador (Beta).
 > Fusion roadmap + historique + backlog + dictionnaire + dette technique + plan d'action.
-> Basé sur l'état réel du code au **2026-04-24 (rev diplomatie + renseignement + éditeur unifié)**.
+> Basé sur l'état réel du code au **2026-04-25 (rev session correctif massif Lots 1-6)**.
 
 ---
 
 ## Résumé exécutif
 
-Conquistador est un jeu de stratégie au tour par tour asymétrique à 5 factions, construit en **React 18 + TypeScript + Vite + Zustand + shadcn/ui + Tailwind**. L'architecture est modulaire (models / data / core / systems / components / stores) avec un EventBus central, un TurnManager static orchestrant 6 phases, et maintenant une couche saison + timeline stratégique.
+Conquistador est un jeu de stratégie au tour par tour asymétrique à 5 factions, construit en **React 18 + TypeScript + Vite + Zustand + shadcn/ui + Tailwind**. L'architecture est modulaire (models / data / core / systems / components / stores) avec un EventBus central, un TurnManager static orchestrant 6 phases, une couche saison + timeline stratégique, et désormais une couche profil HUD + defaults persistés + loyauté + météo + doctrines.
 
 **État actuel** :
-- **Gameplay solo + hotseat fonctionnels** (fix chaîne ACTION→RESOLUTION→END + Hotseat ModeCard active).
-- **Multijoueur LAN / en ligne** : scaffold serveur Express + Socket.IO (`server.cjs`) **+ NetworkManager front** câblé (REST + Socket.IO optionnel) — lobby réel via `/api/lobbies`, mirror des actions via eventBus, sync état toutes les 5s côté hôte.
-- **Desktop portable Windows** : `Conquistador-0.9.7-portable.exe` (199 MB) fonctionne.
-- **HUD Editor** → remplacé par **Éditeur Unifié** (`/editor`) : HUD + territoires + carte sur un seul canvas 16:9 aligné au jeu, contrôles image (translate/scale/rotation/visibilité + suppression fond SVG).
-- **Saisons dynamiques** + **Timeline stratégique** + **TerritorialAlerts** (alertes crises + phase).
-- **Diplomatie profonde** : panneau Relations cliquable, modal détaillé (faction, type, durée, stabilité, menace/opportunité, historique), rupture de traité, fragilisation tierce (action:disrupt_treaty).
-- **Renseignement** : IntelligenceSystem + IntelligenceModal — espionnage, reconnaissance, sabotage, contre-espionnage, infiltration, coûts en or, contre-mesures.
-- **Bouton Accueil** + confirmation de sortie en jeu.
-- **Bandes noires supprimées** : GameScreen remplit viewport (fin du letterbox 16:9), Web ↔ .exe identiques.
-- **Journal joueur** : filtre « Joueur / Tout » cachant les logs internes IA, couleurs par sévérité, scroll récent en haut.
-- **Territory context actions** : clic territoire ennemi → Attaquer / Espionnage / Reconnaissance / Sabotage / Infiltration / Diplomatie.
-- **Fix couleurs factions** : polygones mieux contrastés (opacité 0.55, stroke owner color), safety net slots < 2.
-- **15 règles configurables** + **21 systèmes/stores** actifs (SeasonSystem + IntelligenceSystem).
+- **Gameplay solo + hotseat fonctionnels** (fix chaîne ACTION→RESOLUTION→END + Hotseat ModeCard active + délais inter-phases configurables).
+- **Multijoueur LAN / en ligne** : scaffold serveur Express + Socket.IO (`server.cjs`) **+ NetworkManager front** câblé.
+- **Desktop portable Windows** : `Conquistador-0.9.7-portable.exe` + IPC `quitApp` / `showSaveDialog` / `showOpenDialog` / `writeJsonFile` / `readJsonFile`.
+- **HUD Editor** → remplacé par **Éditeur Unifié** (`/editor`). Routes legacy `/editor/hud` et `/editor/territories` portent désormais un **banner de déprécation** + redirect.
+- **Saisons dynamiques** + **Timeline stratégique** + **TerritorialAlerts** + **PhaseFlash** désormais perceptible grâce aux délais `ui.phaseDisplayMs`.
+- **Diplomatie profonde** + **Renseignement** complet (IntelligenceSystem + IntelligenceModal + IntelResultPopup persistant).
+- **Ravitaillement** : `SupplySystem` BFS capitale + overlay carte toggle "Ravito" (liens dashes + anneau red pulsant cut-off).
+- **Taxation 3 niveaux** : logique + UI 3 boutons TopBar (low/normal/high, ×0.7/1.0/1.3 argent, +0.02/0/-0.03 croissance).
+- **Loyauté + rébellion** : `LoyaltySystem` tick fin de tour, seuil 25 → fuite 20 % habitants / 25 % soldats.
+- **Météo régionale** : `WeatherSystem` 6 événements pondérés saison, modifier nourriture/eau ciblé région.
+- **Doctrines** : 5 voies (économique / militaire / diplomatique / érudite / culturelle).
+- **Mouvement soldats UI** : `MovementModal` source/target/count, slider 1/½/Max.
+- **Boutons Quitter** : IPC `app.quit()` + bouton Home dédié sous Electron.
+- **Popups / tooltips clampés viewport** : classe globale `.clamp-viewport` + flip RichTooltip.
+- **Audio robuste** : probe HEAD parallèle au boot, LRU cache 16, fallback `theme:*` → `intro`, retry auto sur error.
+- **Defaults persistés** : `defaultsStore` v1 + `repairProfile` (graphics/HUD/audio/paths) + clamp coords HUD invalides.
+- **Profils HUD** : `hudProfileStore` skeleton (5 built-ins : Défaut / Compact 1366×768 / Large TV 4K / Pro minimaliste / Streamer).
+- **Exports HUD/Territoires** mémorisent dernier dossier via `defaults.paths.last*ExportDir`.
+- **Auto-tutoriel first launch** : trigger `conquistador_first_launch` au mount GameScreen.
+- **Règles configurables** : 21 règles + 4 presets (Classique / Rapide / Total War / Économique).
+- **Tests E2E** : `playwright.config.ts` + `e2e/boot.spec.ts` (3 specs smoke).
+- **Repo** : `.gitignore` racine ignore dist/ dist_electron/ node_modules/ logs/ playwright-report/.
 
 **Prochaines priorités (top 3)** :
-1. **Ultrareview** : lancé côté utilisateur avec `/ultrareview` — audit massif bugs, régressions, incohérences UI/logique.
-2. **Tests stabilité multijoueur** : scenarios 2–5 joueurs LAN, sync d'état, reconnexion, rupture socket.
-3. **Lignes de ravitaillement + Loyauté territoriale** — profondeur stratégique visible.
+1. **UI Doctrines** + **UI Loyauté HUD** : sélecteurs pour exposer les systèmes M2/M6 livrés backend.
+2. **Visualisation Météo + Loyauté** sur carte (overlay régional, jauge par territoire).
+3. **Tests stabilité multijoueur réels** : scenarios 2–5 joueurs LAN + WAN, reconnexion socket, rupture hôte.
 
 ---
 
@@ -59,10 +68,11 @@ Conquistador est un jeu de stratégie au tour par tour asymétrique à 5 faction
 ### 2.1 Ce qui fonctionne réellement (validé via build)
 
 **Build & deploy**
-- ✅ `npm run build` → `dist/` web (base `/`), ~8s, 1938 modules.
-- ✅ `npm run build:electron` → `dist/` electron (base `./`), 7.6s.
-- ✅ `npx electron-builder --win portable` → `dist_electron/Conquistador-0.9.7-portable.exe` (199 MB).
-- ✅ `npx tsc --noEmit` → exit 0.
+- ✅ `npm run build` → `dist/` web (base `/`), ~5.7-8.5s, 1968 modules (rev session correctif Lots 1-6).
+- ✅ `npm run build:electron` → `dist/` electron (base `./`).
+- ✅ `npx electron-builder --win portable` → `dist_electron/Conquistador-0.9.7-portable.exe`.
+- ✅ `npx tsc --noEmit` → exit 0 à chaque step.
+- 🟡 `npm run test:e2e` → 3 specs configurées (boot.spec.ts), nécessite `npx playwright install chromium` une fois.
 
 **Boucle de tour**
 - ✅ ACTION chaîne automatiquement vers RESOLUTION→END→nouveau joueur (fix racine).
@@ -117,25 +127,59 @@ Conquistador est un jeu de stratégie au tour par tour asymétrique à 5 faction
 
 ### 2.2 Ce qui est scaffoldé / partiel
 
-- 🟡 **server.cjs** : REST lobby (`/api/lobbies`, `/join`, `/state`, `/sync`) + Socket.IO events (`join`, `action`, `state`, `peer:*`). En mémoire, sans persistance.
-- 🟡 **Client Socket.IO** : pas de NetworkManager côté front.
-- 🟡 **Audio** : AudioSystem listener + mute/volume persisté, mais `THEMES[*].audio` tous à `null` → silencieux.
+- 🟡 **server.cjs** : REST lobby (`/api/lobbies`, `/join`, `/state`, `/sync`, `/probe`, `/ping`, `/upnp`) + Socket.IO events (`join`, `action`, `state`, `peer:*`) + middleware auth password + version + throttle IP. En mémoire, sans persistance.
+- 🟡 **Client NetworkManager + sync temps réel** : `src/core/NetworkManager.ts` câblé, `wireNetworkMirror()` actif dans `systems/index.ts`, utilisé par `Lobby.tsx` + `AutoHostPage.tsx` (create/join REST, Socket.IO optionnel avec handshake auth, mirror d'actions via eventBus, sync gameState host→guests toutes 5 s). Serveur = relais (bulletin board), non autoritatif. Sync fonctionne mais pas de validation serveur des actions, polling ~1.5 s sans Socket.IO, reconnexion auto partielle.
+- 🟡 **Salon multijoueur interactif** : `Lobby.tsx` + `AutoHostPage.tsx` opérationnels — création/rejoindre serveur réel, password (défaut `1998`), player list live via `net:lobby_update`, lancement de partie. Sync complète host↔guests sur une partie entière non validée end-to-end en conditions réelles LAN.
+- 🟡 **Audio** : AudioSystem multi-pistes avec rotation aléatoire (`AUDIO_BANK`), assetUrl helper file:// compatible. Intro `intro.mp3` + `sfx/explosion.mp3` présents ; thèmes ambient + autres SFX = fallback silencieux (fichiers non fournis).
 - 🟡 **Tutoriel** : TutorialOverlay + TutorialStore complets, `startTutorial` jamais appelé automatiquement.
 - 🟡 **MovementSystem** : fonctionnel mais pas d'UI humain ni d'usage par l'IA.
 - 🟡 **Icône .exe** : spec écrite `electron/resources/ICON-SPEC.md`, pas de `.ico` généré.
+- 🟡 **Rébellions** : représentées uniquement comme événement aléatoire `revolte` dans `EventSystem.ts` (sabotage territoire 2 tours). Pas de mécanique loyauté-driven ni de soulèvement scripté.
+- 🟡 **Crises majeures** : `EventSystem` livre 10 catastrophes discrètes (sécheresse, peste, famine, tempête, incendie, mutinerie, crise diplomatique, effondrement minier, révolte, saboteur). Pas de crises multi-tours scriptées avec phases/objectifs.
 
 ### 2.3 Ce qui n'est pas implémenté
 
-- ❌ Client NetworkManager / sync temps réel.
-- ❌ Salon multijoueur interactif (Lobby mode local-only).
-- ❌ Éditeur de pouvoirs de faction.
-- ❌ Panthéon (historique parties local).
-- ❌ Tests E2E Playwright (dépendances installées, aucun spec écrit).
-- ❌ Météo régionale, ravitaillement, loyauté, rébellions, moral militaire, espionnage, taxation avancée, routes commerciales, ressources rares, doctrines, ordres permanents, crises majeures, brouillard partiel, pouvoirs évolutifs, événements faction-spécifiques (voir roadmap § 14-bis).
+- ❌ **Éditeur de pouvoirs de faction** : `FactionPowerModal.tsx` n'est qu'un activateur du pouvoir existant. Aucun CRUD, aucune route `/editor/powers`.
+- ❌ **Panthéon / historique local des parties** : aucun store, aucune persistance cross-match, aucune UI de consultation.
+- ❌ **Tests E2E Playwright** : `@playwright/test` + `playwright` en devDependencies, aucun `playwright.config.*`, aucun `*.spec.ts`, aucun dossier `e2e/` ou `tests/`.
+- ❌ **Météo régionale** : `SeasonSystem` applique des modificateurs globaux (monde entier), pas par région/biome.
+- ❌ **Ravitaillement / lignes de supply** : aucune logique entre territoires.
+- ❌ **Loyauté territoriale** : pas de champ `loyalty` ni de calcul associé.
+- ❌ **Moral militaire** : pas de stat morale sur les soldats.
+- ❌ **Taxation avancée** : revenus simples via habitants × marché × Guilde Dorée, aucune politique fiscale.
+- ❌ **Routes commerciales** : aucune route marchande entre territoires.
+- ❌ **Ressources rares** : 3 ressources (argent / eau / nourriture) uniquement.
+- ❌ **Doctrines** : aucun arbre ou système doctrinaire.
+- ❌ **Ordres permanents** : actions valides pour un tour uniquement.
+- ❌ **Brouillard partiel** : visibilité binaire (`visible`/`hidden` par territoire), pas de fog of war dynamique.
+- ❌ **Pouvoirs évolutifs** : `FactionPowerSystem` expose 5 pouvoirs fixes (cooldown + active/passive), aucune progression/déblocage.
+- ❌ **Événements faction-spécifiques** : `EventSystem` events génériques, aucun filtre ou trigger par faction.
+
+### 2.4 Ce qui est réellement implémenté (ajouts depuis P22)
+
+- ✅ **Espionnage / Reconnaissance / Sabotage / Contre-espionnage / Infiltration** : `IntelligenceSystem.ts` + `IntelligenceModal.tsx` + `IntelResultPopup.tsx` (queue persistante fermeture manuelle). Événements eventBus `action:intel:*` + `result:intel:*`, coûts en or, flags défensifs, intégration FX + SFX + journal.
+- ✅ **Auto-hébergement** : `/autohost` avec host + join par IP:port:password (défaut `1998`), middleware Socket.IO auth, throttle REST, UPnP optionnel via `nat-upnp`.
+- ✅ **UltraView tracker** : `/ultraview` backlog projet persistant localStorage + export/import JSON, Ctrl+Shift+U capture rapide globale avec contexte (route/mode/tour/phase).
+- ✅ **Ultrareview audit** : `/ultrareview` santé projet (routes / thèmes / assets / audio / MP / environnement).
+- ✅ **Config partagée Web/.exe** : Electron IPC bridge (`src/lib/sharedStorage.ts`) hydrate localStorage depuis `userData/conquistador-config.json` au boot, mirror automatique des writes.
 
 ---
 
 ## 3. Historique des corrections et livraisons majeures
+
+### 2026-04-25 — Session correctif massif (Lots 1-6, commit `b9ef2b0c` + suite)
+
+| Lot | Domaine | Détail |
+|---|---|---|
+| 0 (pre) | Crash boot | `getTheme()` + `purgeInvalidThemePrefs` + guards multi-pages (`Home`, `SoloConfig`, `HUDEditor`, `UnifiedEditor`, `TerritoryEditor`, `UltrareviewPage`, `GameScreen`, `GameMap`) ; `ErrorBoundary` reset inclut `conquistador-*` ; `AudioSystem` retry + replay unlock ; `SupplySystem` BFS + journal malus ; `TaxLevel` model + Economy 0.7/1.0/1.3 ; `PhaseFlash` 6 couleurs |
+| 1 | Urgences joueur | `TurnManager.schedulePhaseAdvance` + rule `ui.phaseDisplayMs` (default 500) ; IPC `quitApp` + bouton Home ; classe `.clamp-viewport` + flip RichTooltip + IntelResultPopup ; probe HEAD audio + LRU 16 + fallback `theme:*` → `intro` ; UI taxLevel 3 boutons TopBar |
+| 2 | Robustesse + persistance | `defaultsStore` v1 (graphics/HUD/audio/paths) + `validateProfile` + `repairProfile` ; `repairAllStoredLayouts` clamp coords HUD invalides ; IPC `showSaveDialog` + `showOpenDialog` + `writeJsonFile` + `readJsonFile` ; `exportHelpers` mémorise dernier dossier ; boutons Exporter/Importer HUDEditor + UnifiedEditor |
+| 3 | UX HUD | `hudProfileStore` + 5 built-ins (Défaut / Compact 1366×768 / Large TV 4K / Pro minimaliste / Streamer) + `clampPosition` + `clampSize` ; vertex handle halo pulsant + bandeau hint enrichi ; auto-tutoriel first launch via `conquistador_first_launch` |
+| 4 | Gameplay exposé | `LoyaltySystem` tick fin de tour + seuil 25 → fuite 20 % hab / 25 % sold + log CRITICAL + event `result:rebellion` ; `MovementModal` source/target/count + bouton "Déplacer (N)" TerritoryPanel ; overlay carte "Ravito" toggle + cut-off ring rouge pulsant |
+| 5 | Enrichissements | UnifiedEditor : duplicate territoire (offset +24/+24) + snap angle 15° (Shift) / 5° (Alt+Shift) ; `WeatherSystem` 6 météos pondérées saison + Economy hook ; `DoctrineSystem` 5 voies + `getDoctrineEffects` + Economy hook (argent + croissance) ; flash conquête `.fx-conquest` 1.5 s ; `RULE_PRESETS` 4 entrées (Classique / Rapide / Total War / Économique) + selector RulesModal |
+| 6 | Tests + hygiène | `playwright.config.ts` + `e2e/boot.spec.ts` (3 specs : Home title, themeId stale, Quit hidden web) ; `package.json` scripts `test:e2e` ; `.gitignore` racine ; banner deprecation `/editor/hud` + `/editor/territories` |
+
+Validation continue : `npx tsc --noEmit` exit 0 et `npm run build` OK à chaque lot.
 
 ### 2026-04-23 (première passe de stabilisation)
 
@@ -223,6 +267,29 @@ Conquistador est un jeu de stratégie au tour par tour asymétrique à 5 faction
 | TerritoryEditor : charge `territories_config.json` du thème à chaque changement de thème, export = sauve localStorage + téléchargement, bouton "Recharger thème" + "Effacer overrides" | `pages/TerritoryEditor.tsx` |
 | GameMap : charge image de carte via `resolveMapImageUrl` avec fallback `theme.backgroundTexture`, affiche erreur si introuvable, rendu via `<img>` au lieu de `background-image` pour capter `onError` | `GameMap.tsx` |
 | GameScreen : merge la config du thème dans `gameState.territories` au mount (override name/position/svgPath/visible/fontSize/defenseBonus/etc. sans toucher ownerId/habitants/soldats) | `pages/GameScreen.tsx` |
+
+### 2026-04-24 P46 (corrections critiques : Quitter la partie + écran blanc relance)
+
+| Fix | Fichier |
+|---|---|
+| ❌ Fixé : `Quitter la partie` ne réinitialisait pas l'état — ajout `clearGameState()` sur `gameStore`, `TopBar.goHome` disconnecte NetworkManager, stoppe musique, clear store, navigate replace, relance intro | `src/stores/gameStore.ts`, `src/components/game/TopBar.tsx` |
+| ❌ Fixé : écran blanc au relancement possible si JSON layout corrompu, fetch hang, IPC bridge bloqué — chaque step du boot wrap try/catch, timeout 2 s sur fetch layout, safety boot 4 s force `layoutsLoaded=true`, JSON layout corrompu auto-supprimé | `src/data/themes.ts`, `src/App.tsx` |
+| ❌ Fixé : aucune ErrorBoundary racine — renderer crash = blank → ajout `AppErrorBoundary` avec bouton recharger + reset config locale | `src/components/AppErrorBoundary.tsx`, `src/App.tsx` |
+
+### 2026-04-24 P37–P45 (config Web/.exe + audio packaging + layout + alertes + timeline + 4 factions + polygone + UPnP + docs)
+
+| Fix / feature | Fichier |
+|---|---|
+| **Config partagée Web/.exe** : Electron preload `conquistador.{load,save,list}Config`, main.cjs IPC écrit JSON userData, hydrateFromBridge + installLocalStorageMirror au boot de App | `electron/preload.cjs`, `electron/main.cjs`, `src/lib/sharedStorage.ts`, `src/App.tsx` |
+| **Audio packaging** : assetUrl helper rewrite `/audio/*` → `./audio/*` sous file://, AudioSystem pickVariant filtre via assetUrl → .exe retrouve mp3 intro+SFX | `src/lib/assetUrl.ts`, `src/systems/AudioSystem.ts` |
+| **Layout Electron** : main.cjs bind window à `screen.getPrimaryDisplay().workArea`, minWidth 1024 minHeight 600, cap 1920×1080 | `electron/main.cjs` |
+| **Alertes repositionnées** : TerritorialAlerts dock gauche sous panneau factions (left 23%), crises TopBar dock droit sous ressources (right 19%) → n'écrasent plus les boutons | `components/game/TerritorialAlerts.tsx`, `components/game/TopBar.tsx` |
+| **Timeline métier** : StrategicTimeline filtre signaux au joueur courant seulement (traités, pouvoir, nourriture, eau, guerre) — plus d'info IA/ennemi en clair | `components/game/StrategicTimeline.tsx` |
+| **Défaut 4 factions** : SoloConfig slot init met la 5e faction en `empty`, cap maxPlayers à 5 | `pages/SoloConfig.tsx` |
+| **Éditeur unifié polygones** : `TerritorySvgLayer` drag territoire entier + handles de sommets (drag pour déplacer, clic droit pour supprimer, double-clic midpoint pour ajouter) | `pages/UnifiedEditor.tsx` |
+| **UPnP auto** : server.cjs `tryUpnpMap()` via optional dep `nat-upnp`, endpoint `/api/upnp` + `RemoteAccessPanel` affiche état + IP externe | `server.cjs`, `pages/AutoHostPage.tsx`, `package.json` |
+| **Auto hébergement** : `/autohost` avec host + join via IP:port:password (défaut 1998), Socket.IO middleware auth, REST throttle, Home carte dédiée, menu.bat option 18 | `pages/AutoHostPage.tsx`, `server.cjs`, `core/NetworkManager.ts`, `pages/Home.tsx`, `menu.bat` |
+| Docs mises à jour (résumé + changelog + roadmap) | `workspace/app/frontend/Docs/PROJECT-TRACKING.md` |
 
 ### 2026-04-24 P22 (diplomatie + renseignement + éditeur unifié + MP client)
 
@@ -496,32 +563,44 @@ ROI = valeur/effort.
 - [x] Hotseat enfin actif
 - [x] HUD layout persisté localStorage
 
-### Sprint 2 (1 semaine, recommandé)
+### Sprint 2 — livré 2026-04-25
 
-- [ ] **B1** Client Socket.IO (NetworkManager front)
-- [ ] **B2** Assets audio minimaux (5-8 clips .mp3)
-- [ ] **B3** Auto-start tutoriel premier lancement
-- [ ] **B5** Icône .ico desktop
-- [ ] **M1** Lignes de ravitaillement
-- [ ] **M3** Taxation 3 niveaux
-- [ ] **A1** Flash phase-change plein écran
+- [x] **B1** Client Socket.IO (NetworkManager front) — déjà livré rev P37+
+- [x] **B2** Audio robuste (probe HEAD + LRU + retry + fallback)
+- [x] **B3** Auto-start tutoriel premier lancement
+- [ ] **B5** Icône .ico desktop — différé Lot 6 (asset binaire à fournir)
+- [x] **M1** Lignes de ravitaillement (`SupplySystem` + overlay carte)
+- [x] **M3** Taxation 3 niveaux (logique + UI 3 boutons)
+- [x] **A1** Flash phase-change plein écran (`PhaseFlash` 6 couleurs, perceptible grâce délais Lot 1)
 
-### Sprint 3 (2 semaines)
+### Sprint 3 — livré 2026-04-25
 
-- [ ] **B4** UI Mouvement soldats
-- [ ] **M2** Loyauté + rébellions
-- [ ] **M8** IA MovementSystem
-- [ ] **M9** Tests E2E Playwright
-- [ ] **X1** Règles présets
+- [x] **B4** UI Mouvement soldats (`MovementModal`)
+- [x] **M2** Loyauté + rébellions (`LoyaltySystem`)
+- [ ] **M8** IA MovementSystem — à vérifier dans `AISystem`
+- [x] **M9** Tests E2E Playwright (`playwright.config.ts` + `e2e/boot.spec.ts`)
+- [x] **X1** Règles présets (4 entrées + selector RulesModal)
 
-### Sprint 4 (3-4 semaines)
+### Sprint 4 — partiel 2026-04-25
 
-- [ ] **M4** Météo régionale
-- [ ] **M5** Espionnage / contre-espionnage
-- [ ] **M6** Doctrines (5 branches)
+- [x] **M4** Météo régionale (`WeatherSystem` + Economy hook, UI HUD à venir)
+- [x] **M5** Espionnage / contre-espionnage — déjà livré rev P37+
+- [x] **M6** Doctrines (5 branches : `DoctrineSystem`, UI selector à venir)
 - [ ] **M7** Éditeur pouvoirs faction
 - [ ] **F2** Fog of war configurable
 - [ ] **F11** Mode Royaume éternel
+
+### Sprint 5 — à planifier
+
+- [ ] UI Doctrines (sélecteur début de partie ou settings faction)
+- [ ] UI Loyauté (jauge HUD par territoire)
+- [ ] UI Météo (icône + région affectée TopBar / overlay carte)
+- [ ] HUD Editor runtime (Ctrl+Shift+H + duplicate profil utilisateur)
+- [ ] Suppression complète routes legacy `/editor/hud` et `/editor/territories` (déprécation Lot 6 → suppression définitive)
+- [ ] Refactor scheduler `TurnManager` queue + tests unit
+- [ ] Tests Playwright étendus : `tax.spec.ts`, `supply.spec.ts`, `quit.spec.ts`
+- [ ] B5 icône `.ico` une fois asset disponible
+- [ ] Tests stabilité multijoueur réels 2-5 joueurs LAN + WAN
 
 ---
 
@@ -630,18 +709,18 @@ Livrable demandé le 2026-04-24, classé par effort.
 
 ---
 
-## 15. Top 10 actions immédiates
+## 15. Top 10 actions immédiates (rev 2026-04-25)
 
-1. **Commit** de l'état actuel (saisons + timeline + hotseat + HUD persist + fix .exe).
-2. **Tester le .exe** : lancer `Conquistador-0.9.7-portable.exe` → valider Home, lancer solo, passer 2 tours, vérifier timeline basse + saison + transition.
-3. **Tester Hotseat** : depuis Home → Hotseat → configurer 2 humains + 3 IA → lancer.
-4. **Ajouter 5-8 assets audio** dans `public/audio/` (combat.mp3, click.mp3, victory.mp3, build.mp3, phase.mp3, etc.).
-5. **Référencer audio** dans `data/themes.ts` (4 thèmes × 4 clips).
-6. **Auto-tutoriel** : `localStorage.conquistador_first_launch` + `useTutorialStore.startTutorial()`.
-7. **NetworkManager** : `src/core/NetworkManager.ts` écoute `action:*` → `peer:action` Socket.IO.
-8. **E2E Playwright** : scénario "démarrage → tour 1 → fin tour → tour 2 → saison change".
-9. **UI Mouvement** : nouveau modal "Déplacer" from/to/count.
-10. **Ravitaillement + Loyauté** (sprint 2, fort impact stratégique).
+1. **Commit Lots 1-6** de la session correctif massif (en cours).
+2. **Ajouter SFX physiques** `public/audio/sfx/` (`click.mp3`, `victory.mp3`, `diplomacy.mp3`, `espionage.mp3`) — placeholder accepté ; le probe HEAD filtre déjà l'absence.
+3. **UI Doctrines** (sélecteur début de partie) pour exposer `DoctrineSystem` livré backend.
+4. **UI Loyauté** (jauge HUD par territoire) pour visualiser `LoyaltySystem`.
+5. **UI Météo** (icône + région affectée) pour rendre `WeatherSystem` lisible joueur.
+6. **HUD Editor runtime** (`Ctrl+Shift+H`) connecté à `hudProfileStore` (5 built-ins déjà livrés).
+7. **`npx playwright install chromium`** + `npm run test:e2e` pour valider les 3 specs `boot.spec.ts`.
+8. **Tester le `.exe`** : Quitter Conquistador depuis Home → fenêtre se ferme.
+9. **Tests stabilité multijoueur réels** : 2-5 joueurs LAN, reconnexion socket.
+10. **B5 icône `.ico`** + référence `electron-builder.json` une fois asset disponible.
 
 ---
 
@@ -670,10 +749,14 @@ npm run electron:portable
 
 # Menu interactif (8 options)
 ..\..\..\menu.bat
+
+# Tests E2E Playwright (après `npx playwright install chromium`)
+npm run test:e2e
+npm run test:e2e:ui
 ```
 
 ---
 
-*Dernière mise à jour : 2026-04-24 ~09:33 (P21 : polish carte + modes éditeur + sync Electron).*
+*Dernière mise à jour : 2026-04-25 (session correctif massif Lots 1-6 : crash boot, audio, taxe UI, supply, loyauté, météo, doctrines, HUD profiles, defaults persistés, IPC quit/dialog, exports mémoire dossier, snap éditeur, presets règles, Playwright, .gitignore, déprécation éditeurs legacy).*
 *Mainteneur : équipe interne.*
 *À mettre à jour après chaque sprint ou correction majeure.*

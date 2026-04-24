@@ -166,6 +166,18 @@ export default function TerritoryPanel() {
             {territory.buildings.includes('camp') && (
               <ActionBtn label="Recruter 1 soldat" cost={10} icon={<Sword className="w-3 h-3" />} onClick={handleRecruit} color="red" />
             )}
+            {/* Movement — opens the dedicated modal preset on this territory.
+                 Only worth showing if the territory has at least one soldier
+                 to redeploy ; the modal does its own owner / adjacency checks. */}
+            {territory.soldats > 0 && (
+              <ActionBtn
+                label={`Déplacer (${territory.soldats})`}
+                cost={0}
+                icon={<Users className="w-3 h-3" />}
+                onClick={() => openModal('movement', { sourceTerritoryId: territory.id })}
+                color="slate"
+              />
+            )}
             {territory.buildings.includes('ferme') && territory.habitants > 0 && territory.fermiers < 10 && (
               <ActionBtn label="Assigner 1 fermier" cost={0} icon={<Wheat className="w-3 h-3" />} onClick={() => handleAssignFarmer(1)} color="amber" />
             )}

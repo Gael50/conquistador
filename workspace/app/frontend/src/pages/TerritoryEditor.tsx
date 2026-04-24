@@ -302,7 +302,26 @@ export default function TerritoryEditor() {
   );
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex bg-zinc-950 text-white font-sans">
+    <div className="w-screen h-screen overflow-hidden flex flex-col bg-zinc-950 text-white font-sans">
+      {/* Deprecation banner — superseded by `/editor` (UnifiedEditor). Kept
+           accessible to avoid breaking bookmarks ; will be removed once the
+           team has migrated. */}
+      <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-amber-900/30 border-b border-amber-500/40 text-amber-200 text-xs">
+        <span>
+          ⚠ Éditeur de territoires <strong>legacy</strong> — remplacé par l'<button
+            className="underline font-black hover:text-amber-100"
+            onClick={() => navigate('/editor')}
+          >Éditeur unifié</button> (onglet Territoires). Cette page sera retirée.
+        </span>
+        <button
+          onClick={() => navigate('/editor')}
+          className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-black uppercase tracking-widest text-[10px]"
+        >
+          Aller à /editor
+        </button>
+      </div>
+
+      <div className="flex-1 flex overflow-hidden">
       {/* Sidebar */}
       <aside className="w-96 flex flex-col border-r border-zinc-800 bg-zinc-950 shrink-0">
         <header className="p-4 border-b border-zinc-800 flex items-center justify-between">
@@ -663,6 +682,7 @@ export default function TerritoryEditor() {
           </svg>
         </div>
       </main>
+      </div>
     </div>
   );
 }

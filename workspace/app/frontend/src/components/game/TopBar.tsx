@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGameStore, useCurrentPlayer } from '../../stores/gameStore';
 import { useAudioStore } from '../../stores/audioStore';
-import { Package, Droplet, Leaf, Sword, Volume2, VolumeX, Shield, AlertTriangle, Sparkles, Image as ImageIcon, ImageOff, Home } from 'lucide-react';
+import { Package, Droplet, Leaf, Sword, Volume2, VolumeX, Shield, AlertTriangle, Sparkles, Image as ImageIcon, ImageOff, Home, Monitor, Scale } from 'lucide-react';
+import { TaxLevel } from '../../models/types';
+import { RichTooltip } from './RichTooltip';
 import { economySystem } from '../../systems/EconomySystem';
 import { TurnPhase } from '../../models/enums';
+import { NetworkManager } from '../../core/NetworkManager';
+import { stopMusic, playMusic } from '../../systems/AudioSystem';
 import { useEffect } from 'react';
 
 const MAP_BG_STORAGE_KEY = 'conquistador_map_bg_visible';
@@ -108,8 +112,18 @@ export default function TopBar({ getZoneStyle, isZoneInvisible }: { getZoneStyle
   if (totalSoldiers < 5) crises.push('Armée Trop Faible');
 
   const goHome = () => {
-    // clear gameState by navigating; store keeps it but user leaves screen.
-    navigate('/');
+    // Fully tear down the running match so the user gets a clean state on
+    // return : clear the game store, disconnect network sessions, stop game
+    // music, and close any open modal.
+    try { NetworkManager.disconnect(); } catch { /* ignore */ }
+    try { stopMusic(); } catch { /* ignore */ }
+    try {
+      useGameStore.getState().clearGameState();
+    } catch { /* ignore */ }
+    setConfirmHome(false);
+    navigate('/', { replace: true });
+    // Resume intro music on Home (it will also re-trigger on Home mount).
+    try { playMusic('intro', { loop: true }); } catch { /* ignore */ }
   };
 
   return (
@@ -222,6 +236,52 @@ export default function TopBar({ getZoneStyle, isZoneInvisible }: { getZoneStyle
         title={`Nourriture : ${player.resources.nourriture}\nProduction nette : ${forecast.nourriture >= 0 ? '+' : ''}${forecast.nourriture}/tour`}
       />
 
+      {/* TAXATION SELECTOR — exposes the `Player.taxLevel` logic to the
+           player. Low reduces gold but boosts growth, High boosts gold at
+           the cost of growth. Sits below the phase timeline, clamped to the
+           viewport so it cannot escape on small screens. */}
+      {player.isHuman && (
+        <div
+          className="absolute z-40 flex items-center gap-1 pointer-events-auto"
+          style={{ top: '11%', left: '50%', transform: 'translateX(-50%)' }}
+        >
+          <RichTooltip
+            title="Taxation"
+            category="Politique économique"
+            description="Ajuste la pression fiscale sur la faction. Impacte argent produit et croissance de la population."
+            details={[
+              { label: 'Basse', value: '×0.70 or · +2% croissance', color: 'text-emerald-300' },
+              { label: 'Normale', value: '×1.00 or · ±0%', color: 'text-zinc-200' },
+              { label: 'Haute', value: '×1.30 or · −3% croissance', color: 'text-red-300' },
+            ]}
+            tip="La taxation haute prépare la guerre ; la basse prépare la paix."
+          >
+            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-zinc-700 bg-zinc-950/80 shadow-md">
+              <Scale className="w-3 h-3 text-amber-300 shrink-0" />
+              {(['low', 'normal', 'high'] as TaxLevel[]).map((level) => {
+                const active = (player.taxLevel ?? 'normal') === level;
+                const label = level === 'low' ? 'Basse' : level === 'normal' ? 'Normale' : 'Haute';
+                const color = level === 'low'
+                  ? (active ? 'bg-emerald-600/60 text-emerald-50 border-emerald-400' : 'text-emerald-300 border-emerald-800 hover:bg-emerald-900/40')
+                  : level === 'high'
+                  ? (active ? 'bg-red-600/60 text-red-50 border-red-400' : 'text-red-300 border-red-800 hover:bg-red-900/40')
+                  : (active ? 'bg-amber-600/60 text-amber-50 border-amber-400' : 'text-zinc-300 border-zinc-700 hover:bg-zinc-800');
+                return (
+                  <button
+                    key={level}
+                    onClick={() => useGameStore.getState().setPlayerTaxLevel(player.id, level)}
+                    className={`px-1.5 py-0.5 rounded border text-[0.55vw] font-black uppercase tracking-widest transition-all ${color}`}
+                    aria-pressed={active}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </RichTooltip>
+        </div>
+      )}
+
       {/* PHASE TIMELINE */}
       <div className="absolute z-40 flex items-center space-x-1 pointer-events-none" style={{ top: '5.5%', left: '50%', transform: 'translateX(-50%)' }}>
         {PHASE_ORDER.map((phase, idx) => {
@@ -247,33 +307,33 @@ export default function TopBar({ getZoneStyle, isZoneInvisible }: { getZoneStyle
         })}
       </div>
 
-      {/* CRISES ALERTS */}
+      {/* CRISES ALERTS — docked left of action column so they never cover
+           resources or action buttons. Stacked vertically for readability. */}
       {crises.length > 0 && (
-        <div className="absolute z-50 flex space-x-2" style={{ top: '8.2%', left: '50%', transform: 'translateX(-50%)' }}>
+        <div className="absolute z-50 flex flex-col space-y-1" style={{ top: '9%', right: '19%', maxWidth: '16vw' }}>
           {crises.map((c, i) => (
-            <div key={i} className="flex items-center space-x-1 bg-red-950/85 border border-red-500/70 px-2 py-1 rounded-md shadow-[0_0_14px_rgba(239,68,68,0.55)] animate-pulse">
-              <AlertTriangle className="w-3 h-3 text-red-400" />
-              <span className="text-[0.65vw] font-black text-red-100 uppercase tracking-wider">{c}</span>
+            <div key={i} className="flex items-center space-x-1 bg-red-950/90 border border-red-500/70 px-2 py-1 rounded-md shadow-[0_0_14px_rgba(239,68,68,0.55)] animate-pulse">
+              <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />
+              <span className="text-[0.65vw] font-black text-red-100 uppercase tracking-wider truncate">{c}</span>
             </div>
           ))}
         </div>
       )}
 
-      {/* Settings : home + map bg + mute */}
-      <div style={getZoneStyle('topBar_settings')} className={`flex items-center justify-center space-x-[0.5vw] pointer-events-auto transition-opacity ${isZoneInvisible('topBar_settings') ? 'opacity-0' : 'opacity-100'}`}>
-        <button
-          onClick={() => setConfirmHome(true)}
-          title="Retour à l'accueil"
-          className="hover:opacity-80 transition-opacity"
-        >
+      {/* Settings : home + graphics + map bg + mute */}
+      <div style={getZoneStyle('topBar_settings')} className={`flex items-center justify-center space-x-[0.4vw] pointer-events-auto transition-opacity ${isZoneInvisible('topBar_settings') ? 'opacity-0' : 'opacity-100'}`}>
+        <button onClick={() => setConfirmHome(true)} title="Retour à l'accueil" className="hover:opacity-80">
           <Home style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />
         </button>
-        <button onClick={toggleMapBg} title={bgVisible ? 'Masquer le fond de carte' : 'Afficher le fond de carte'} className="hover:opacity-80 transition-opacity">
+        <button onClick={() => openModal('graphics')} title="Paramètres graphiques & audio" className="hover:opacity-80">
+          <Monitor style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />
+        </button>
+        <button onClick={toggleMapBg} title={bgVisible ? 'Masquer le fond de carte' : 'Afficher le fond de carte'} className="hover:opacity-80">
           {bgVisible
             ? <ImageIcon style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />
             : <ImageOff style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-zinc-500" />}
         </button>
-        <button onClick={toggleMute} title={muted ? 'Activer le son' : 'Couper le son'} className="hover:opacity-80 transition-opacity">
+        <button onClick={toggleMute} title={muted ? 'Activer le son' : 'Couper le son'} className="hover:opacity-80">
           {muted
             ? <VolumeX style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-zinc-500" />
             : <Volume2 style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />}
