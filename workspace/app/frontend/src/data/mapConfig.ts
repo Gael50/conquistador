@@ -200,6 +200,66 @@ export function saveThemeMapConfigLocal(themeId: string, cfg: MapConfig) {
   } catch { /* ignore */ }
 }
 
+/**
+ * In-memory cache of the latest persisted config per theme. Lets the live
+ * map renderer swap to the new shape without going back through fetch :
+ * `loadThemeMapConfig` reads localStorage first anyway, so this is only
+ * a perf shortcut for components that listen to `mapconfig:active_changed`.
+ */
+const liveMapConfigs: Record<string, MapConfig> = {};
+
+/** Read the in-memory copy of an active config, or null if none. */
+export function getActiveMapConfig(themeId: string): MapConfig | null {
+  return liveMapConfigs[themeId] || null;
+}
+
+/**
+ * Apply a map config in-memory + dispatch a custom event so subscribers
+ * (typically GameMap) can swap geometry without a full reload. Pure
+ * runtime side-effect — does NOT touch storage on its own.
+ */
+export function applyMapConfigLive(themeId: string, cfg: MapConfig): void {
+  liveMapConfigs[themeId] = cfg;
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('mapconfig:active_changed', { detail: { themeId } }));
+    } catch { /* ignore */ }
+  }
+}
+
+/**
+ * Persist the territory config as the active default for the given theme.
+ *
+ *   1. Writes to localStorage (the source of truth read at boot, both
+ *      under `file://` and `http(s)://`).
+ *   2. The `installLocalStorageMirror` patch in `lib/sharedStorage.ts`
+ *      auto-mirrors every `conquistador_*` key to the Electron config
+ *      file via IPC. We then `flushBridgeNow()` to GUARANTEE the IPC
+ *      write has reached `userData/conquistador-config.json` before the
+ *      caller (typically the editor's "Sauvegarder" button) returns.
+ *   3. Patches `liveMapConfigs` and dispatches `mapconfig:active_changed`
+ *      so the running game picks up the new geometry on the next render.
+ *
+ * After the next `.exe` launch, `loadThemeMapConfig` reads the same
+ * localStorage entry that was hydrated from the Electron config file —
+ * the modified shape becomes the persistent default.
+ */
+export async function saveThemeMapConfigPersistent(themeId: string, cfg: MapConfig): Promise<void> {
+  // 1. local source of truth
+  saveThemeMapConfigLocal(themeId, cfg);
+
+  // 2. flush the Electron IPC mirror if available
+  try {
+    const mod = await import('../lib/sharedStorage');
+    if (typeof mod.flushBridgeNow === 'function') {
+      await mod.flushBridgeNow();
+    }
+  } catch { /* renderer-only contexts ignore */ }
+
+  // 3. live update + notify subscribers
+  applyMapConfigLive(themeId, cfg);
+}
+
 export function clearThemeMapConfigLocal(themeId: string) {
   try {
     if (typeof window !== 'undefined') {

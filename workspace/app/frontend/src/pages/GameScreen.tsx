@@ -72,14 +72,20 @@ export default function GameScreen() {
     } catch { /* private mode / quota — silently skip */ }
   }, [gameState?.id]);
 
-  // On first mount of the game, apply the theme's map config to the live state
-  // if the user has edited it. We only augment missing fields (svgPath, visible,
-  // fontSize, position) — we never overwrite runtime gameplay data (ownerId,
-  // habitants, soldats, …) that the turn loop already populated.
+  // On first mount of the game, AND every time the editor dispatches
+  // `mapconfig:active_changed`, apply the theme's map config to the live
+  // state. We only augment cosmetic / geometric fields ; runtime gameplay
+  // data (ownerId, habitants, soldats, …) is never touched.
+  //
+  // The clear-on-change of `svgPolygon` is critical : without it, an
+  // editor save would update `svgPath` but the stale `svgPolygon` would
+  // still be present and `GameMap` keeps rendering the polygon path
+  // because the polygon branch was never reset.
   useEffect(() => {
     if (!gameState) return;
     let cancelled = false;
-    (async () => {
+
+    const apply = async () => {
       const cfg = await loadThemeMapConfig(gameState.config.themeId);
       if (cancelled || !cfg || !cfg.territories?.length) return;
       const overrides = territoriesFromNathanConfig(cfg);
@@ -93,7 +99,9 @@ export default function GameScreen() {
             position: o.position ?? t.position,
             type: o.type ?? t.type,
             svgPath: o.svgPath ?? t.svgPath,
-            svgPolygon: t.svgPolygon, // keep legacy if already set
+            // Reset polygon when a fresh path arrives so the renderer
+            // does not draw the previous shape on top of the new one.
+            svgPolygon: o.svgPath ? undefined : t.svgPolygon,
             fontSize: o.fontSize ?? t.fontSize,
             visible: o.visible,
             terrainTag: o.terrainTag ?? t.terrainTag,
@@ -104,15 +112,62 @@ export default function GameScreen() {
         });
         return { ...state };
       });
-    })();
-    return () => { cancelled = true; };
+    };
+
+    apply();
+
+    const onActiveChanged = (evt: Event) => {
+      const detail = (evt as CustomEvent).detail as { themeId?: string } | undefined;
+      if (!detail || detail.themeId === gameState.config.themeId) {
+        apply();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('mapconfig:active_changed', onActiveChanged);
+    }
+
+    return () => {
+      cancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('mapconfig:active_changed', onActiveChanged);
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState?.id]);
 
   if (!gameState || !theme) return null;
 
+  // Aliases for zones that were renamed after Lot 6 ; keep legacy keys
+  // working so saved layouts written before the rename still produce a
+  // visible button. The new key wins when both are present.
+  const ZONE_ALIASES: Record<string, string> = {
+    action_renseignement: 'action_paix',
+  };
+
+  /**
+   * Resolve a zone block, falling back to its legacy alias if missing.
+   * Also clamps coordinates to the 1920×1080 safe area so a stale layout
+   * cannot push the module off-screen on small windows or scaled DPI.
+   */
+  const resolveZone = (zoneName: string) => {
+    const zones = theme.layout.zones;
+    let zone = zones[zoneName];
+    if (!zone && ZONE_ALIASES[zoneName] && zones[ZONE_ALIASES[zoneName]]) {
+      zone = zones[ZONE_ALIASES[zoneName]];
+    }
+    if (!zone) return null;
+    const w = theme.layout.sourceResolution.width;
+    const h = theme.layout.sourceResolution.height;
+    const safe = 8;
+    const width = Math.max(20, Math.min(w - safe * 2, Number.isFinite(zone.width) ? zone.width : 100));
+    const height = Math.max(20, Math.min(h - safe * 2, Number.isFinite(zone.height) ? zone.height : 60));
+    const x = Math.max(safe, Math.min(w - width - safe, Number.isFinite(zone.x) ? zone.x : safe));
+    const y = Math.max(safe, Math.min(h - height - safe, Number.isFinite(zone.y) ? zone.y : safe));
+    return { ...zone, x, y, width, height };
+  };
+
   const getZoneStyle = (zoneName: string) => {
-    const zone = theme.layout.zones[zoneName];
+    const zone = resolveZone(zoneName);
     if (!zone) return { display: 'none' };
     return {
       position: 'absolute' as const,
@@ -124,7 +179,14 @@ export default function GameScreen() {
     };
   };
 
-  const isZoneInvisible = (zoneName: string) => theme.layout.zones[zoneName]?.invisible || false;
+  const isZoneInvisible = (zoneName: string) => {
+    const zones = theme.layout.zones;
+    const direct = zones[zoneName]?.invisible;
+    if (direct !== undefined) return direct || false;
+    const alias = ZONE_ALIASES[zoneName];
+    if (alias && zones[alias]) return zones[alias].invisible || false;
+    return false;
+  };
 
   return (
     <div className="w-screen h-screen overflow-hidden bg-[#0a0a0a] text-white flex items-center justify-center">

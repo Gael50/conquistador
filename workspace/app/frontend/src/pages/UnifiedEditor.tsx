@@ -9,7 +9,7 @@ import { exportJson, importJson } from '../lib/exportHelpers';
 import { flushBridgeNow } from '../lib/sharedStorage';
 import { generateTerritories } from '../data/territories';
 import {
-  loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, toNathanConfig,
+  loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, saveThemeMapConfigPersistent, toNathanConfig,
 } from '../data/mapConfig';
 import { Territory } from '../models/types';
 import { TerrainType, StrategicValue } from '../models/enums';
@@ -306,11 +306,20 @@ export default function UnifiedEditor() {
   const patchTerritory = (id: string, patch: Partial<Territory>) => {
     setTerritories(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
   };
-  const saveTerritories = () => {
+  const saveTerritories = async () => {
     const themeMapImage = getTheme(themeId).assets.backgroundTexture || undefined;
     const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
-    saveThemeMapConfigLocal(themeId, cfg);
-    alert('Territoires sauvegardés (localStorage).');
+    try {
+      // Persist as the active default : writes localStorage, flushes the
+      // Electron IPC mirror, patches the in-memory live config, and
+      // dispatches `mapconfig:active_changed` so the map re-renders.
+      await saveThemeMapConfigPersistent(themeId, cfg);
+      alert(`Territoires sauvegardés et définis comme configuration active du thème "${getTheme(themeId).name}". Les formes modifiées seront rechargées au prochain lancement du .exe.`);
+    } catch (e) {
+      console.warn('[UnifiedEditor] saveThemeMapConfigPersistent failed, falling back to localStorage-only', e);
+      saveThemeMapConfigLocal(themeId, cfg);
+      alert('Territoires sauvegardés (localStorage uniquement, mirror Electron indisponible).');
+    }
   };
 
   const exportTerritoriesToFile = async () => {
@@ -755,6 +764,21 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
     pts.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ');
 
   /**
+   * Re-emit a polygon as an SVG `path` string. Used to keep `svgPath` in
+   * sync with `svgPolygon` after every vertex mutation, so the runtime
+   * map renderer (which prefers `svgPath`) draws the new shape — without
+   * this, fill and stroke remained anchored to the obsolete path.
+   */
+  const polygonToPath = (pts: Array<{ x: number; y: number }>): string => {
+    if (!pts.length) return '';
+    const head = `M${Math.round(pts[0].x)},${Math.round(pts[0].y)}`;
+    const rest = pts.slice(1)
+      .map(p => `L${Math.round(p.x)},${Math.round(p.y)}`)
+      .join(' ');
+    return rest ? `${head} ${rest} Z` : `${head} Z`;
+  };
+
+  /**
    * Extract vertex points from an SVG path string. Tolerates `M`/`L`
    * commands (absolute and relative), comma or whitespace separators,
    * and ignores curves / arc commands (which would not be editable as
@@ -829,15 +853,21 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
       const dy = cur.y - start.y;
       setTerritories(prev => prev.map(t => {
         if (t.id !== id) return t;
+        // Both polygon AND path translate together so the runtime renderer
+        // (which prefers svgPath) follows the move. Without re-emitting
+        // the path, the map kept the fill/stroke at the old position.
+        const sourcePoly = origPoly || (origPath ? pointsToString(parsePathToPoints(origPath)) : undefined);
         let polygon = t.svgPolygon;
-        if (origPoly) {
-          const pts = parsePoints(origPoly).map(p => ({ x: p.x + dx, y: p.y + dy }));
+        let path = origPath;
+        if (sourcePoly) {
+          const pts = parsePoints(sourcePoly).map(p => ({ x: p.x + dx, y: p.y + dy }));
           polygon = pointsToString(pts);
+          path = polygonToPath(pts);
         }
         return {
           ...t,
           svgPolygon: polygon,
-          svgPath: origPath, // not mutated; path drag is polygon-only for now
+          svgPath: path,
           position: { x: origPos.x + dx, y: origPos.y + dy },
         };
       }));
@@ -868,7 +898,11 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
           }
         }
         pts[pointIndex] = nextPoint;
-        return { ...t, svgPolygon: pointsToString(pts) };
+        return {
+          ...t,
+          svgPolygon: pointsToString(pts),
+          svgPath: polygonToPath(pts),
+        };
       }));
     }
   };
@@ -886,7 +920,9 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
     if (!a || !b) return;
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     pts.splice(segIndex + 1, 0, mid);
-    setTerritories(prev => prev.map(tt => tt.id === t.id ? { ...tt, svgPolygon: pointsToString(pts) } : tt));
+    setTerritories(prev => prev.map(tt => tt.id === t.id
+      ? { ...tt, svgPolygon: pointsToString(pts), svgPath: polygonToPath(pts) }
+      : tt));
   };
 
   const removePoint = (t: Territory, pointIndex: number) => {
@@ -894,7 +930,9 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
     const pts = parsePoints(t.svgPolygon);
     if (pts.length <= 3) return; // keep at least a triangle
     pts.splice(pointIndex, 1);
-    setTerritories(prev => prev.map(tt => tt.id === t.id ? { ...tt, svgPolygon: pointsToString(pts) } : tt));
+    setTerritories(prev => prev.map(tt => tt.id === t.id
+      ? { ...tt, svgPolygon: pointsToString(pts), svgPath: polygonToPath(pts) }
+      : tt));
   };
 
   const selected = territories.find(t => t.id === selectedId);
