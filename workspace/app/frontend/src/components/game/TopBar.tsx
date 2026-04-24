@@ -129,15 +129,25 @@ export default function TopBar({ getZoneStyle, isZoneInvisible }: { getZoneStyle
   return (
     <>
 
-      {/* 1. TOUR NUMBER + PHASE */}
-      <div style={getZoneStyle('topBar_tour')} className={`flex flex-col items-center justify-center drop-shadow-xl pointer-events-none transition-opacity ${isZoneInvisible('topBar_tour') ? 'opacity-0' : 'opacity-100'}`}>
-        <div className="flex items-center space-x-[0.5vw]">
-          <span className="font-bold uppercase text-[#e5d5b5]" style={{ fontSize: 'var(--text-xl)', letterSpacing: 'var(--tracking-wide)' }}>Tour</span>
-          <span className="font-black text-white" style={{ fontSize: 'var(--text-3xl)', lineHeight: 'var(--leading-none)' }}>{gameState.currentTurn}</span>
-        </div>
-        <span className="font-black text-amber-400 uppercase tracking-widest" style={{ fontSize: 'var(--text-micro)', letterSpacing: 'var(--tracking-widest)' }}>
+      {/* 1. TOUR NUMBER (compact, phase moved to its own module below) */}
+      <div style={getZoneStyle('topBar_tour')} className={`flex items-center justify-center gap-1 drop-shadow-xl pointer-events-none transition-opacity ${isZoneInvisible('topBar_tour') ? 'opacity-0' : 'opacity-100'}`}>
+        <span className="font-bold uppercase text-[#e5d5b5]" style={{ fontSize: 'var(--text-lg)', letterSpacing: 'var(--tracking-wide)' }}>Tour</span>
+        <span className="font-black text-white" style={{ fontSize: 'var(--text-2xl)', lineHeight: 'var(--leading-none)' }}>{gameState.currentTurn}</span>
+      </div>
+
+      {/* 1bis. PHASE INDICATOR — standalone module, editable from the HUD
+           editor like any other zone. Compact pill so it never spans the
+           full TopBar width. */}
+      <div
+        style={getZoneStyle('phase_indicator')}
+        className={`flex items-center justify-center pointer-events-none transition-opacity ${isZoneInvisible('phase_indicator') ? 'opacity-0' : 'opacity-100'}`}
+      >
+        <div
+          className={`px-3 py-1 rounded-md border font-black uppercase tracking-widest text-center ${PHASE_COLOR[gameState.currentPhase]}`}
+          style={{ fontSize: 'var(--text-sm)' }}
+        >
           {PHASE_LABELS[gameState.currentPhase] || gameState.currentPhase}
-        </span>
+        </div>
       </div>
 
       {/* 2. FACTION_X */}
@@ -340,10 +350,21 @@ export default function TopBar({ getZoneStyle, isZoneInvisible }: { getZoneStyle
         </button>
       </div>
 
-      {/* Home confirm modal (overlay above HUD) */}
+      {/* Home confirm modal (overlay above HUD) — z-[200] passes over every
+           layer (IntelResultPopup z-[95], territory FX, GameMap clicks).
+           The backdrop captures clicks (closes modal) ; the inner body
+           stops propagation so a click on the buttons doesn't re-trigger
+           the backdrop close. Without this guard, clicks were leaking to
+           the SVG territories underneath. */}
       {confirmHome && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-          <div className="bg-zinc-950 border border-amber-500/40 rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4">
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-auto"
+          onClick={() => setConfirmHome(false)}
+        >
+          <div
+            className="bg-zinc-950 border border-amber-500/40 rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4 clamp-viewport"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-lg font-black uppercase tracking-widest text-amber-300 mb-2">Quitter la partie ?</h3>
             <p className="text-sm text-zinc-300 mb-6">La partie en cours sera interrompue. La progression peut être sauvegardée automatiquement.</p>
             <div className="flex gap-2">

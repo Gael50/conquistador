@@ -4,8 +4,9 @@ import {
   ChevronLeft, Home, Image as ImageIcon, Layout, Map as MapIcon, Save, RotateCcw,
   Eye, EyeOff, Grid, Undo2, Plus, Trash2,
 } from 'lucide-react';
-import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
+import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal, applyLayoutLive } from '../data/themes';
 import { exportJson, importJson } from '../lib/exportHelpers';
+import { flushBridgeNow } from '../lib/sharedStorage';
 import { generateTerritories } from '../data/territories';
 import {
   loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, toNathanConfig,
@@ -184,9 +185,19 @@ export default function UnifiedEditor() {
     try { (e.target as HTMLElement).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   };
 
-  const saveLayout = () => {
+  /**
+   * "Définir comme HUD actif" — persists the current layout to localStorage,
+   * mirrors it to userData via the Electron IPC bridge, AWAITS the IPC
+   * round-trip, then patches the live `THEMES[themeId].layout` so the
+   * running game (and the next .exe launch) both consume the new HUD.
+   * This replaces the previous "Sauvegarder" which only wrote localStorage
+   * and could be lost if the .exe was closed before the IPC write flushed.
+   */
+  const saveLayout = async () => {
     saveThemeLayoutLocal(themeId, layout);
-    alert('Layout HUD sauvegardé (localStorage).');
+    try { await flushBridgeNow(); } catch { /* best effort */ }
+    applyLayoutLive(themeId, layout);
+    alert(`HUD "${getTheme(themeId).name}" défini comme configuration active. Il sera rechargé au prochain lancement du .exe.`);
   };
 
   // Disk export of the current HUD layout. Reuses the central export helper
@@ -622,7 +633,7 @@ function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-1.5">
-        <ToolBtn icon={<Save className="w-3.5 h-3.5" />} label="Sauver" onClick={saveLayout} />
+        <ToolBtn icon={<Save className="w-3.5 h-3.5" />} label="Définir comme HUD actif" onClick={saveLayout} />
         <ToolBtn icon={<RotateCcw className="w-3.5 h-3.5" />} label="Reset" onClick={resetLayout} />
         <ToolBtn icon={<Undo2 className="w-3.5 h-3.5" />} label="Undo" onClick={undo} />
         <ToolBtn icon={<Plus className="w-3.5 h-3.5" />} label="Dupliquer" onClick={duplicateZone} />
@@ -743,6 +754,50 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
   const pointsToString = (pts: Array<{ x: number; y: number }>) =>
     pts.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ');
 
+  /**
+   * Extract vertex points from an SVG path string. Tolerates `M`/`L`
+   * commands (absolute and relative), comma or whitespace separators,
+   * and ignores curves / arc commands (which would not be editable as
+   * polygon vertices anyway). The lossy conversion is good enough to
+   * give the player editable handles ; the original `svgPath` keeps the
+   * curves until the user explicitly converts.
+   */
+  const parsePathToPoints = (d: string): Array<{ x: number; y: number }> => {
+    if (!d) return [];
+    const pts: Array<{ x: number; y: number }> = [];
+    const re = /[MLml]\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/g;
+    let m: RegExpExecArray | null;
+    let cursorX = 0;
+    let cursorY = 0;
+    while ((m = re.exec(d)) !== null) {
+      const isRel = /[ml]/.test(d[m.index]);
+      const x = parseFloat(m[1]);
+      const y = parseFloat(m[2]);
+      cursorX = isRel ? cursorX + x : x;
+      cursorY = isRel ? cursorY + y : y;
+      pts.push({ x: cursorX, y: cursorY });
+    }
+    return pts;
+  };
+
+  /**
+   * On selection, derive `svgPolygon` from `svgPath` if the territory
+   * was authored as a path (Nathan config). Without this, the vertex
+   * handles never appear because the editor only renders handles when
+   * `svgPolygon` is truthy. The path remains untouched so map rendering
+   * stays identical ; only the editable mirror is created.
+   */
+  useEffect(() => {
+    if (!selectedId) return;
+    const t = territories.find(x => x.id === selectedId);
+    if (!t || t.svgPolygon || !t.svgPath) return;
+    const pts = parsePathToPoints(t.svgPath);
+    if (pts.length < 3) return;
+    setTerritories(prev => prev.map(x =>
+      x.id === t.id ? { ...x, svgPolygon: pointsToString(pts) } : x,
+    ));
+  }, [selectedId]);
+
   const onBodyDown = (e: React.PointerEvent, t: Territory) => {
     if (tab !== 'territories') return;
     e.stopPropagation();
@@ -754,10 +809,14 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
   };
 
   const onVertexDown = (e: React.PointerEvent, t: Territory, pointIndex: number) => {
-    if (tab !== 'territories' || !t.svgPolygon) return;
+    if (tab !== 'territories') return;
+    // Use the polygon if present, otherwise derive from path on the fly so
+    // a freshly-clicked path-only territory still allows vertex drag.
+    const poly = t.svgPolygon || pointsToString(parsePathToPoints(t.svgPath || ''));
+    if (!poly) return;
     e.stopPropagation();
     (e.target as SVGElement).setPointerCapture(e.pointerId);
-    dragState.current = { kind: 'vertex', id: t.id, pointIndex, origPoly: t.svgPolygon };
+    dragState.current = { kind: 'vertex', id: t.id, pointIndex, origPoly: poly };
   };
 
   const onMove = (e: React.PointerEvent) => {
@@ -866,9 +925,14 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
         );
       })}
 
-      {/* Vertex handles + segment midpoint "add point" for selected territory */}
-      {selected && selected.svgPolygon && (() => {
-        const pts = parsePoints(selected.svgPolygon);
+      {/* Vertex handles + segment midpoint "add point" for selected territory.
+           Renders if either svgPolygon OR svgPath is present — when only
+           svgPath exists, the useEffect above derives a polygon mirror on
+           selection so the handles show up unconditionally. */}
+      {selected && (selected.svgPolygon || selected.svgPath) && (() => {
+        const pts = parsePoints(selected.svgPolygon || '')
+          .concat((selected.svgPolygon ? [] : parsePathToPoints(selected.svgPath || '')) as Array<{ x: number; y: number }>);
+        if (pts.length < 3) return null;
         return (
           <g>
             {/* Mid segment add-point buttons */}
@@ -879,8 +943,9 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
               return (
                 <circle
                   key={`mid-${selected.id}-${i}`}
-                  cx={mx} cy={my} r={5}
-                  fill="rgba(16,185,129,0.9)" stroke="#000" strokeWidth={1}
+                  cx={mx} cy={my} r={6}
+                  fill="rgba(16,185,129,0.95)" stroke="#000" strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
                   className="cursor-copy"
                   onDoubleClick={() => addPointOnSegment(selected, i)}
                 >
@@ -888,21 +953,23 @@ function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelecte
                 </circle>
               );
             })}
-            {/* Vertex handles */}
+            {/* Vertex handles — sized for high-DPI / scaled displays */}
             {pts.map((p, i) => (
               <g key={`vx-${selected.id}-${i}`} className="vertex-handle-group">
                 {/* Soft halo so the handle is visible even on bright background */}
                 <circle
-                  cx={p.x} cy={p.y} r={10}
+                  cx={p.x} cy={p.y} r={14}
                   fill="rgba(245,158,11,0.25)"
-                  stroke="rgba(245,158,11,0.55)"
-                  strokeWidth={1}
+                  stroke="rgba(245,158,11,0.65)"
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
                   pointerEvents="none"
                   className="vertex-handle-halo"
                 />
                 <rect
-                  x={p.x - 6} y={p.y - 6} width={12} height={12}
-                  fill="#d4af37" stroke="#000" strokeWidth={1.5}
+                  x={p.x - 8} y={p.y - 8} width={16} height={16}
+                  fill="#fbbf24" stroke="#000" strokeWidth={2}
+                  vectorEffect="non-scaling-stroke"
                   className="cursor-grab vertex-handle-rect"
                   onPointerDown={(e) => onVertexDown(e, selected, i)}
                   onContextMenu={(e) => { e.preventDefault(); removePoint(selected, i); }}

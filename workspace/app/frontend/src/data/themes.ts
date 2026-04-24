@@ -6,9 +6,12 @@ const defaultLayout = {
     map: { x: 490, y: 178, width: 931, height: 831, zIndex: 10 },
     
     // Top Bar (can be moved anywhere now)
-    topBar_tour: { x: 57, y: 40, width: 200, height: 60, zIndex: 20 },
+    topBar_tour: { x: 57, y: 40, width: 140, height: 50, zIndex: 20 },
     topBar_faction: { x: 268, y: 10, width: 345, height: 64, zIndex: 20 },
     topBar_settings: { x: 1840, y: 10, width: 60, height: 64, zIndex: 20 },
+    // Compact phase indicator — was inline-rendered inside topBar_tour, now
+    // a standalone module so the player can move/hide it from the editor.
+    phase_indicator: { x: 850, y: 8, width: 220, height: 40, zIndex: 22 },
 
     // Individual Resources
     res_or: { x: 1200, y: 10, width: 150, height: 64, zIndex: 20 },
@@ -34,7 +37,9 @@ const defaultLayout = {
     action_production: { x: 1530, y: 270, width: 340, height: 120, zIndex: 20 },
     action_echange: { x: 1530, y: 400, width: 340, height: 120, zIndex: 20 },
     action_alliance: { x: 1530, y: 530, width: 340, height: 120, zIndex: 20 },
+    // `action_paix` kept as legacy alias ; new code targets `action_renseignement`.
     action_paix: { x: 1530, y: 660, width: 340, height: 120, zIndex: 20 },
+    action_renseignement: { x: 1530, y: 660, width: 340, height: 120, zIndex: 20 },
     action_fin_tour: { x: 1530, y: 790, width: 340, height: 120, zIndex: 20 },
   }
 };
@@ -296,6 +301,18 @@ export function saveThemeLayoutLocal(themeId: string, layout: any) {
       if (THEMES[themeId]) THEMES[themeId].layout = layout;
     }
   } catch { /* ignore quota / private mode */ }
+}
+
+/**
+ * Apply a layout in-memory + notify subscribers without touching storage.
+ * Used after a save-as-active flow has already persisted, so the running
+ * GameScreen can pick up the new HUD without a full reload.
+ */
+export function applyLayoutLive(themeId: string, layout: any): void {
+  if (THEMES[themeId]) THEMES[themeId].layout = layout;
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new CustomEvent('layout:active_changed', { detail: { themeId } })); } catch { /* ignore */ }
+  }
 }
 
 export function clearThemeLayoutLocal(themeId: string) {

@@ -1,7 +1,7 @@
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { loadThemeLayouts, purgeInvalidThemePrefs } from './data/themes';
 import { hydrateFromBridge, installLocalStorageMirror } from './lib/sharedStorage';
@@ -25,8 +25,6 @@ import ModeSelection from './pages/ModeSelection';
 import SoloConfig from './pages/SoloConfig';
 import GameScreen from './pages/GameScreen';
 import Lobby from './pages/Lobby';
-import HUDEditor from './pages/HUDEditor';
-import TerritoryEditor from './pages/TerritoryEditor';
 import UnifiedEditor from './pages/UnifiedEditor';
 import UltrareviewPage from './pages/UltrareviewPage';
 import UltraviewTrackerPage from './pages/UltraviewTrackerPage';
@@ -43,8 +41,9 @@ const AppRoutes = () => (
     <Route path="/lobby" element={<Lobby />} />
     <Route path="/game" element={<GameScreen />} />
     <Route path="/editor" element={<UnifiedEditor />} />
-    <Route path="/editor/hud" element={<HUDEditor />} />
-    <Route path="/editor/territories" element={<TerritoryEditor />} />
+    {/* Legacy editors archived under src/_archive — bookmarks redirect. */}
+    <Route path="/editor/hud" element={<Navigate to="/editor" replace />} />
+    <Route path="/editor/territories" element={<Navigate to="/editor" replace />} />
     <Route path="/ultrareview" element={<UltrareviewPage />} />
     <Route path="/ultraview" element={<UltraviewTrackerPage />} />
     <Route path="/ultraview/tracker" element={<UltraviewTrackerPage />} />

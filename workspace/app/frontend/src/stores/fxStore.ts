@@ -2,6 +2,17 @@ import { create } from 'zustand';
 import { eventBus } from '../core/EventBus';
 import { CombatResult } from '../models/types';
 import { TurnPhase } from '../models/enums';
+import { getRule } from './rulesStore';
+
+/**
+ * Read the current FX duration multiplier from `rulesStore`. Cheap : the
+ * rule lookup is a Map read. Used to scale every TTL so the player can
+ * make every visual feedback longer (or shorter) without code changes.
+ */
+const fxMult = (): number => {
+  const v = getRule<number>('ui.fxDurationMult', 1.0);
+  return Number.isFinite(v) && v > 0 ? v : 1.0;
+};
 
 /**
  * Ephemeral UI effects store — holds short-lived visual cues triggered by
@@ -51,9 +62,10 @@ interface FxStore {
   clearExpired: () => void;
 }
 
-const TERRITORY_FX_TTL = 1500;
-const TOAST_TTL = 2200;
-const PHASE_FLASH_TTL = 450;
+// Base TTLs ; runtime durations are scaled by `ui.fxDurationMult`.
+const TERRITORY_FX_TTL_BASE = 1500;
+const TOAST_TTL_BASE = 2200;
+const PHASE_FLASH_TTL_BASE = 600;
 
 export const useFxStore = create<FxStore>((set, get) => ({
   territoryFx: [],
@@ -64,7 +76,7 @@ export const useFxStore = create<FxStore>((set, get) => ({
     set({ phaseFlash: { id, phase, createdAt: Date.now() } });
     setTimeout(() => {
       set((s) => (s.phaseFlash?.id === id ? { phaseFlash: null } : s));
-    }, PHASE_FLASH_TTL);
+    }, PHASE_FLASH_TTL_BASE * fxMult());
   },
   addTerritoryFx: (fx) => {
     const id = `fx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -72,7 +84,7 @@ export const useFxStore = create<FxStore>((set, get) => ({
     set(s => ({ territoryFx: [...s.territoryFx, entry] }));
     setTimeout(() => {
       set(s => ({ territoryFx: s.territoryFx.filter(f => f.id !== id) }));
-    }, TERRITORY_FX_TTL);
+    }, TERRITORY_FX_TTL_BASE * fxMult());
   },
   addToast: (kind, message) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -80,13 +92,14 @@ export const useFxStore = create<FxStore>((set, get) => ({
     set(s => ({ toasts: [...s.toasts.slice(-3), entry] }));
     setTimeout(() => {
       set(s => ({ toasts: s.toasts.filter(t => t.id !== id) }));
-    }, TOAST_TTL);
+    }, TOAST_TTL_BASE * fxMult());
   },
   clearExpired: () => {
     const now = Date.now();
+    const m = fxMult();
     set(s => ({
-      territoryFx: s.territoryFx.filter(f => now - f.createdAt < TERRITORY_FX_TTL),
-      toasts: s.toasts.filter(t => now - t.createdAt < TOAST_TTL),
+      territoryFx: s.territoryFx.filter(f => now - f.createdAt < TERRITORY_FX_TTL_BASE * m),
+      toasts: s.toasts.filter(t => now - t.createdAt < TOAST_TTL_BASE * m),
     }));
   },
 }));

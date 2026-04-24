@@ -12,6 +12,15 @@ import { getRule } from '../../stores/rulesStore';
 const MAP_BG_STORAGE_KEY = 'conquistador_map_bg_visible';
 const MAP_SUPPLY_STORAGE_KEY = 'conquistador_map_supply_visible';
 
+/**
+ * Neutral territories must remain visually distinct from owned ones AND
+ * from the map background. The previous 5 % white made them invisible on
+ * bright themes (medieval). Stone-500 at 30 % gives a clear "not yours"
+ * tint that reads on every theme without drowning the owner colours.
+ */
+const NEUTRAL_FILL = 'rgba(120, 113, 108, 0.30)';
+const NEUTRAL_STROKE = 'rgba(168, 162, 158, 0.65)';
+
 const FX_COLORS: Record<string, string> = {
   combat: 'rgba(239,68,68,0.55)',
   production: 'rgba(245,158,11,0.45)',
@@ -212,11 +221,12 @@ export default function GameMap() {
           const fx = fxByTerritory.get(t.id);
 
           const isOwned = ownerColor !== 'transparent';
-          const baseFill = isOwned ? ownerColor : 'rgba(255,255,255,0.05)';
-          // Higher opacity so owner colour reads clearly + selected/owned stroke glow
-          const fillOpacity = isSelected ? 0.75 : (isOwned ? 0.55 : 0.18);
-          const baseStroke = isSelected ? '#d4af37' : (isOwned ? ownerColor : 'rgba(0,0,0,0.55)');
-          const baseWidth = isSelected ? 4 : (isOwned ? 3 : 1.5);
+          const baseFill = isOwned ? ownerColor : NEUTRAL_FILL;
+          // Owner = 0.70 opacity + thicker stroke for unmistakable possession ;
+          // neutral keeps full alpha (it's already encoded in NEUTRAL_FILL).
+          const fillOpacity = isSelected ? 0.85 : (isOwned ? 0.70 : 1.0);
+          const baseStroke = isSelected ? '#d4af37' : (isOwned ? ownerColor : NEUTRAL_STROKE);
+          const baseWidth = isSelected ? 4 : (isOwned ? 4 : 1.5);
           const onClick = () => selectTerritory(isSelected ? null : t.id);
 
           return (

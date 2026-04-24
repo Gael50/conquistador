@@ -3,6 +3,7 @@ import { TurnPhase } from '../../models/enums';
 import { useGameStore, useCurrentPlayer } from '../../stores/gameStore';
 import { TurnManager } from '../../core/TurnManager';
 import { Sword, Package, Handshake, Shield, Divide as Dove, SkipForward, Eye } from 'lucide-react';
+import { RichTooltip } from './RichTooltip';
 
 export default function ActionColumn({ getZoneStyle, isZoneInvisible }: { getZoneStyle: (zoneName: string) => React.CSSProperties, isZoneInvisible: (zoneName: string) => boolean }) {
   const gameState = useGameStore(s => s.gameState);
@@ -28,16 +29,31 @@ export default function ActionColumn({ getZoneStyle, isZoneInvisible }: { getZon
 
   return (
     <>
-      <div style={getZoneStyle('action_assaut')} className="pointer-events-auto">
-        <ActionSlot 
-          title="ASSAUT" 
-          icon={<Sword style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />} 
-          desc="+10 soldats lors d'une attaque" 
-          onClick={() => handleCardClick('assaut')} 
-          disabled={!canAttack} 
-          invisible={isZoneInvisible('action_assaut')}
-        />
-      </div>
+      <RichTooltip
+        title="Assaut"
+        category="Action militaire"
+        description="Lance une attaque depuis un territoire adjacent. Sélection source + cible, calcul force × défense + saison."
+        details={[
+          { label: 'Coût', value: 'Aucun' },
+          { label: 'Limite', value: '1 assaut par tour', color: canAttack ? 'text-emerald-300' : 'text-red-400' },
+          { label: 'Statut', value: canAttack ? 'Disponible' : 'Épuisé', color: canAttack ? 'text-emerald-300' : 'text-red-400' },
+        ]}
+        formula="ratioFinal = (soldats × (1 + factionBonus)) ÷ (defense × (1 + terrain + fort)) + aléa + saison"
+        consequences={['Conquête si victoire écrasante/décisive/coûteuse + défenseur vaincu', 'Pertes attaquant 10-60 % selon ratio', 'Trahison si traité de paix actif']}
+        blockReason={!canAttack ? 'Vous avez déjà lancé un assaut ce tour.' : undefined}
+        tip="Attaquez depuis un territoire avec beaucoup de soldats vers un voisin affaibli."
+      >
+        <div style={getZoneStyle('action_assaut')} className="pointer-events-auto">
+          <ActionSlot
+            title="ASSAUT"
+            icon={<Sword style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />}
+            desc="+10 soldats lors d'une attaque"
+            onClick={() => handleCardClick('assaut')}
+            disabled={!canAttack}
+            invisible={isZoneInvisible('action_assaut')}
+          />
+        </div>
+      </RichTooltip>
       
       <div style={getZoneStyle('action_production')} className="pointer-events-auto">
         <ActionSlot 
@@ -72,16 +88,31 @@ export default function ActionColumn({ getZoneStyle, isZoneInvisible }: { getZon
         />
       </div>
 
-      <div style={getZoneStyle('action_paix')} className="pointer-events-auto">
-        <ActionSlot
-          title="RENSEIGNEMENT"
-          icon={<Eye style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />}
-          desc="Espionnage, recon, sabotage, infiltration"
-          onClick={() => handleCardClick('cessez_le_feu')}
-          disabled={!isActionPhase}
-          invisible={isZoneInvisible('action_paix')}
-        />
-      </div>
+      <RichTooltip
+        title="Renseignement"
+        category="Opérations spéciales"
+        description="Centre d'espionnage, reconnaissance, sabotage, contre-espionnage et infiltration."
+        details={[
+          { label: 'Espionnage', value: '40 or', color: 'text-purple-300' },
+          { label: 'Reconnaissance', value: '20 or', color: 'text-sky-300' },
+          { label: 'Sabotage', value: '80 or', color: 'text-amber-300' },
+          { label: 'Contre-esp.', value: '30 or', color: 'text-emerald-300' },
+          { label: 'Infiltration', value: '60 or', color: 'text-fuchsia-300' },
+        ]}
+        consequences={['Les résultats s\'affichent dans une popup persistante (fermeture manuelle).', 'Peuvent déclencher une riposte diplomatique.', 'Contre-espionnage bloque l\'espionnage adverse 2 tours.']}
+        tip="Infiltrez les factions rivales pour fragiliser leurs traités sans déclarer la guerre."
+      >
+        <div style={getZoneStyle('action_renseignement')} className="pointer-events-auto">
+          <ActionSlot
+            title="RENSEIGNEMENT"
+            icon={<Eye style={{ width: 'var(--icon-md)', height: 'var(--icon-md)' }} className="text-[#d4af37]" />}
+            desc="Espionnage, recon, sabotage, infiltration"
+            onClick={() => handleCardClick('cessez_le_feu')}
+            disabled={!isActionPhase}
+            invisible={isZoneInvisible('action_renseignement') || isZoneInvisible('action_paix')}
+          />
+        </div>
+      </RichTooltip>
       
       <div style={getZoneStyle('action_fin_tour')} className="pointer-events-auto">
         <ActionSlot 

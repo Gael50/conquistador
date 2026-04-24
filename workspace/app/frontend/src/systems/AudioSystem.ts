@@ -47,47 +47,75 @@ const FALLBACK_CUES: Partial<Record<AudioCueName, AudioCueName>> = {
 };
 
 /**
- * Audio bank — each cue can expose multiple files. For music cues the
- * system picks a random track per playMusic() call with a no-repeat
- * rotation (last pick is remembered and avoided on the next draw).
- * Missing files are skipped silently at runtime.
+ * Audio bank — built at import time from `src/music/**` via Vite's glob
+ * import. Vite emits hashed asset URLs that work in both the web build
+ * (served from `/assets/`) and the packaged Electron build (resolved
+ * relative to `index.html` because `vite.config` uses `base: './'` for
+ * Electron). No more `/audio/themes/...` placeholders that 404.
+ *
+ * Mapping rules :
+ *   - any file under `/intro/`        → cue `intro`
+ *   - any file under `/<themeId>/`    → cue `theme:<themeId>` (4 thèmes)
+ *   - any file under `/Bruitages/`    → SFX cues, matched by filename
+ *
+ * If the project later adds new files in those folders the bank picks
+ * them up automatically — no code change needed.
  */
-const AUDIO_BANK: Record<AudioCueName, string[]> = {
-  intro: [
-    '/audio/intro/intro.mp3',
-    '/audio/intro/intro_2.mp3',
-    '/audio/intro/intro_3.mp3',
-  ],
-  'theme:medieval': [
-    '/audio/themes/medieval/ambient.mp3',
-    '/audio/themes/medieval/ambient_2.mp3',
-    '/audio/themes/medieval/ambient_3.mp3',
-  ],
-  'theme:futuristic': [
-    '/audio/themes/futuristic/ambient.mp3',
-    '/audio/themes/futuristic/ambient_2.mp3',
-  ],
-  'theme:apocalyptic': [
-    '/audio/themes/apocalyptic/ambient.mp3',
-    '/audio/themes/apocalyptic/ambient_2.mp3',
-  ],
-  'theme:space': [
-    '/audio/themes/space/ambient.mp3',
-    '/audio/themes/space/ambient_2.mp3',
-  ],
-  'sfx:explosion':  ['/audio/sfx/explosion.mp3'],
-  'sfx:click':      ['/audio/sfx/click.mp3'],
-  'sfx:victory':    ['/audio/sfx/victory.mp3'],
-  'sfx:diplomacy':  ['/audio/sfx/diplomacy.mp3'],
-  'sfx:espionage':  ['/audio/sfx/espionage.mp3'],
-};
+const musicModules = import.meta.glob('../music/**/*.mp3', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>;
+
+function buildAudioBank(): Record<AudioCueName, string[]> {
+  const bank: Record<AudioCueName, string[]> = {
+    intro: [],
+    'theme:medieval': [],
+    'theme:futuristic': [],
+    'theme:apocalyptic': [],
+    'theme:space': [],
+    'sfx:explosion': [],
+    'sfx:click': [],
+    'sfx:victory': [],
+    'sfx:diplomacy': [],
+    'sfx:espionage': [],
+  };
+  for (const [path, url] of Object.entries(musicModules)) {
+    const lowerPath = path.toLowerCase();
+    if (lowerPath.includes('/intro/')) {
+      bank.intro.push(url);
+    } else if (lowerPath.includes('/medieval/')) {
+      bank['theme:medieval'].push(url);
+    } else if (lowerPath.includes('/futuristic/')) {
+      bank['theme:futuristic'].push(url);
+    } else if (lowerPath.includes('/apocalyptic/')) {
+      bank['theme:apocalyptic'].push(url);
+    } else if (lowerPath.includes('/space/')) {
+      bank['theme:space'].push(url);
+    } else if (lowerPath.includes('/bruitages/')) {
+      // Match by filename keyword so naming stays human-readable.
+      if (lowerPath.includes('explosion')) bank['sfx:explosion'].push(url);
+      else if (lowerPath.includes('click') || lowerPath.includes('clic')) bank['sfx:click'].push(url);
+      else if (lowerPath.includes('victory') || lowerPath.includes('victoire')) bank['sfx:victory'].push(url);
+      else if (lowerPath.includes('diplomacy') || lowerPath.includes('diplomatie')) bank['sfx:diplomacy'].push(url);
+      else if (lowerPath.includes('espionage') || lowerPath.includes('espionnage')) bank['sfx:espionage'].push(url);
+      else bank['sfx:explosion'].push(url); // generic SFX fallback
+    }
+  }
+  return bank;
+}
+
+const AUDIO_BANK: Record<AudioCueName, string[]> = buildAudioBank();
 
 const lastPicked = new Map<AudioCueName, string>();
 
 function pickVariant(cue: AudioCueName): string | null {
   const pool = AUDIO_BANK[cue];
   if (!pool || pool.length === 0) return null;
-  // Rewrite `/foo` → `./foo` under file:// so Electron packaged builds resolve.
+  // Vite-emitted URLs already include the correct `./` prefix under file://
+  // for the packaged Electron build (`base: './'` in vite.config). The
+  // legacy `assetUrl()` rewrite is a no-op now ; keep the call for safety
+  // in case static placeholders ever creep back into AUDIO_BANK.
   const resolved = pool.map(assetUrl);
   const candidates = resolved.filter(u => !missingUrls.has(u));
   if (candidates.length === 0) return null;

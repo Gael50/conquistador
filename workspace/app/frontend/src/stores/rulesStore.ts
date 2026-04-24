@@ -156,7 +156,13 @@ export const RULES_CATALOG: RuleDef[] = [
     id: 'ui.phaseDisplayMs',
     label: 'Durée d\'affichage des phases (ms)',
     description: 'Délai entre deux phases auto-enchaînées (ACTION→RESOLUTION→END). Plus la valeur est haute, plus les phases sont visibles.',
-    kind: 'number', defaultValue: 500, min: 100, max: 2000, step: 50, category: 'misc',
+    kind: 'number', defaultValue: 900, min: 100, max: 3000, step: 50, category: 'misc',
+  },
+  {
+    id: 'ui.fxDurationMult',
+    label: 'Multiplicateur durée FX',
+    description: 'Multiplie la durée des animations / toasts / flashes pour rendre les feedbacks plus perceptibles (1 = défaut).',
+    kind: 'number', defaultValue: 1.0, min: 0.5, max: 3.0, step: 0.1, category: 'misc',
   },
 ];
 

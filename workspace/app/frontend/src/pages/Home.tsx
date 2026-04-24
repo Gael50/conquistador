@@ -175,7 +175,6 @@ export default function Home() {
         {/* Secondary actions */}
         <div className="flex flex-wrap items-center justify-center gap-3 w-full max-w-3xl animate-in fade-in duration-700 delay-500">
           <SmallBtn icon={<Settings className="w-4 h-4" />} label="Éditeur unifié" onClick={() => navigate('/editor')} />
-          <SmallBtn icon={<MapIcon className="w-4 h-4" />} label="Éditeur Carte (legacy)" onClick={() => navigate('/editor/territories')} />
           <SmallBtn icon={<Shield className="w-4 h-4" />} label="Ultrareview" onClick={() => navigate('/ultrareview')} />
           <SmallBtn icon={<Shield className="w-4 h-4" />} label="UltraView — Suivi" onClick={() => navigate('/ultraview')} />
           <SmallBtn icon={<Settings2 className="w-4 h-4" />} label="Règles" onClick={() => setRulesOpen(true)} />
@@ -186,10 +185,18 @@ export default function Home() {
           )}
         </div>
 
-        {/* Quit confirm modal — .exe only */}
+        {/* Quit confirm modal — .exe only. z-[200] sits above every overlay
+             so the backdrop reliably captures clicks ; inner body stops
+             propagation so the buttons remain clickable. */}
         {quitOpen && (
-          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="bg-zinc-950 border border-red-500/40 rounded-xl shadow-2xl p-6 max-w-sm w-full clamp-viewport">
+          <div
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 pointer-events-auto"
+            onClick={() => setQuitOpen(false)}
+          >
+            <div
+              className="bg-zinc-950 border border-red-500/40 rounded-xl shadow-2xl p-6 max-w-sm w-full clamp-viewport"
+              onClick={(e) => e.stopPropagation()}
+            >
               <h3 className="text-lg font-black uppercase tracking-widest text-red-300 mb-2">Quitter Conquistador ?</h3>
               <p className="text-sm text-zinc-300 mb-6">
                 L'application va se fermer. Les préférences sont conservées automatiquement.

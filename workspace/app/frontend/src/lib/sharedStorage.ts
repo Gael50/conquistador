@@ -160,6 +160,15 @@ export function readConquistadorConfig<T = unknown>(key: string, fallback: T): T
 }
 
 /**
+ * In-flight IPC writes — `installLocalStorageMirror` enqueues each
+ * `bridge.saveConfig` call here so callers can `await flushBridgeNow()`
+ * to guarantee the on-disk JSON file has caught up before the user
+ * relaunches the .exe. Without this, "save HUD" might never land in
+ * `userData/conquistador-config.json` if the app is closed too fast.
+ */
+const pendingBridgeWrites: Set<Promise<unknown>> = new Set();
+
+/**
  * Auto-mirror localStorage writes of `conquistador_*` keys to the bridge by
  * monkey-patching localStorage.setItem. Transparent to calling code, but let
  * existing stores keep their plain localStorage calls.
@@ -172,16 +181,25 @@ export function installLocalStorageMirror(): void {
   const patched: typeof window.localStorage.setItem = (key, value) => {
     orig(key, value);
     if (key.startsWith(KEY_PREFIX)) {
-      try {
-        const parsed = JSON.parse(value);
-        bridge.saveConfig(key, parsed).catch(() => { /* ignore */ });
-      } catch {
-        // Value isn't JSON — store as raw string
-        bridge.saveConfig(key, value).catch(() => { /* ignore */ });
-      }
+      let parsed: unknown = value;
+      try { parsed = JSON.parse(value); } catch { /* stored as raw string */ }
+      const p = bridge.saveConfig(key, parsed).catch(() => { /* ignore */ });
+      pendingBridgeWrites.add(p);
+      // Auto-evict on completion so the set doesn't grow unbounded.
+      p.finally(() => { pendingBridgeWrites.delete(p); });
     }
   };
   window.localStorage.setItem = patched;
+}
+
+/**
+ * Wait until every queued IPC write has resolved. Use before triggering
+ * an "exit and relaunch" UX so the user's just-saved HUD survives the
+ * round-trip.
+ */
+export async function flushBridgeNow(): Promise<void> {
+  if (pendingBridgeWrites.size === 0) return;
+  await Promise.allSettled(Array.from(pendingBridgeWrites));
 }
 
 export const SHARED_STORAGE_VERSION = BRIDGE_VERSION;

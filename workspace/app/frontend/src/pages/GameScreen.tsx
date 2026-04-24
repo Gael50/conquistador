@@ -21,6 +21,7 @@ import TerritorialAlerts from '../components/game/TerritorialAlerts';
 import IntelResultPopup from '../components/game/IntelResultPopup';
 import PhaseFlash from '../components/game/PhaseFlash';
 import { useTutorialStore } from '../stores/tutorialStore';
+import { useLayoutEffect, useRef as useReactRef, useState as useReactState, ReactNode } from 'react';
 import { useGameStore as useGs } from '../stores/gameStore';
 import { useGraphicsStore } from '../stores/graphicsStore';
 import { playMusic, stopMusic } from '../systems/AudioSystem';
@@ -129,11 +130,15 @@ export default function GameScreen() {
     <div className="w-screen h-screen overflow-hidden bg-[#0a0a0a] text-white flex items-center justify-center">
 
       {/*
-        Master container — fills viewport. The HUD shell (hudImage) is stretched
-        with `bg-cover` so the Web view matches the .exe portable (no letterbox
-        side bars). Internal zone projection still uses a 16:9 source grid so
-        layouts remain intact.
+        HUD viewport — wraps the entire HUD in a fixed 1920×1080 surface and
+        scales it via `transform: scale(min(w/1920, h/1080))` so any window
+        size keeps the original ratio. Letterbox bars sit in the parent's
+        background. Modals and global overlays live OUTSIDE this wrapper
+        because they declare their own `fixed inset-0` positioning and must
+        not be re-scaled (otherwise their backdrop would no longer cover
+        the full window).
       */}
+      <HudViewport>
       <div
         className="relative w-full h-full shadow-[0_0_50px_rgba(0,0,0,1)] overflow-hidden bg-cover bg-center bg-no-repeat"
         style={{
@@ -181,12 +186,60 @@ export default function GameScreen() {
         {selectedTerritoryId && <ClampedTerritoryPanel territoryId={selectedTerritoryId} />}
 
       </div>
+      </HudViewport>
 
       <ModalsManager />
       <GameOverModal />
       <TutorialOverlay />
       <IntelResultPopup />
       <PhaseFlash />
+    </div>
+  );
+}
+
+/**
+ * HUD viewport scaler — keeps the entire HUD on a 1920×1080 canvas and
+ * scales it down (or up) to fit the actual window via `transform: scale`.
+ * Eliminates clipping at 1366×768 and DPR != 1 without altering any
+ * absolute zone position. The wrapper observes its own parent so the
+ * Electron `resize` event triggers an automatic recompute.
+ */
+function HudViewport({ children }: { children: ReactNode }) {
+  const wrapperRef = useReactRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useReactState(1);
+
+  useLayoutEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const compute = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const next = Math.max(0.1, Math.min(w / 1920, h / 1080));
+      setScale(next);
+    };
+    compute();
+    const obs = new ResizeObserver(compute);
+    obs.observe(el);
+    window.addEventListener('resize', compute);
+    return () => {
+      obs.disconnect();
+      window.removeEventListener('resize', compute);
+    };
+  }, []);
+
+  return (
+    <div ref={wrapperRef} className="absolute inset-0 overflow-hidden flex items-center justify-center">
+      <div
+        style={{
+          width: 1920,
+          height: 1080,
+          transform: `scale(${scale})`,
+          transformOrigin: 'center center',
+          flex: 'none',
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
