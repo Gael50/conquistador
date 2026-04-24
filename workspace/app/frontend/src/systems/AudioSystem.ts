@@ -1,84 +1,219 @@
 import { eventBus } from '../core/EventBus';
-import { useGameStore } from '../stores/gameStore';
 import { useAudioStore } from '../stores/audioStore';
-import { THEMES } from '../data/themes';
+import { assetUrl } from '../lib/assetUrl';
 
 /**
- * Minimal audio cue system. Honors the per-session mute/volume preferences
- * stored in `audioStore`. Plays short theme-provided clips on selected
- * gameplay events. Every call is best-effort: missing files, autoplay
- * restrictions, or errors are swallowed silently so gameplay stays smooth.
+ * AudioSystem — plays intro/theme music + SFX on gameplay events.
  *
- * Non-spammy : identical cues fired within `THROTTLE_MS` of each other are
- * collapsed into a single playback.
+ * Asset layout (served from /public/audio so Vite ships them) :
+ *   /audio/intro/intro.mp3               — menu intro
+ *   /audio/themes/<themeId>/ambient.mp3  — per-theme ambient (optional)
+ *   /audio/sfx/<name>.mp3                — SFX library (explosion, coin, …)
+ *
+ * All playback is best-effort : missing files, autoplay restrictions, or
+ * runtime errors are swallowed silently. Files that 404 are remembered so
+ * subsequent calls short-circuit instead of retrying the network.
  */
 
-type AudioCue = 'click' | 'combat' | 'victory' | 'ambient';
+type AudioCueName =
+  | 'intro'
+  | 'theme:medieval' | 'theme:futuristic' | 'theme:apocalyptic' | 'theme:space'
+  | 'sfx:explosion' | 'sfx:click' | 'sfx:victory' | 'sfx:diplomacy' | 'sfx:espionage';
 
-const THROTTLE_MS = 120;
-const cache = new Map<string, HTMLAudioElement>();
-const lastPlayed = new Map<AudioCue, number>();
+const THROTTLE_MS = 150;
+const elementCache = new Map<string, HTMLAudioElement>();
+const missingUrls = new Set<string>();
+const lastPlayed = new Map<AudioCueName, number>();
+let currentMusic: HTMLAudioElement | null = null;
+let currentMusicCue: AudioCueName | null = null;
+let currentMusicOpts: { loop: boolean; volumeMult: number } = { loop: true, volumeMult: 1 };
 let unlocked = false;
 
-function unlockOnce() {
+/**
+ * Audio bank — each cue can expose multiple files. For music cues the
+ * system picks a random track per playMusic() call with a no-repeat
+ * rotation (last pick is remembered and avoided on the next draw).
+ * Missing files are skipped silently at runtime.
+ */
+const AUDIO_BANK: Record<AudioCueName, string[]> = {
+  intro: [
+    '/audio/intro/intro.mp3',
+    '/audio/intro/intro_2.mp3',
+    '/audio/intro/intro_3.mp3',
+  ],
+  'theme:medieval': [
+    '/audio/themes/medieval/ambient.mp3',
+    '/audio/themes/medieval/ambient_2.mp3',
+    '/audio/themes/medieval/ambient_3.mp3',
+  ],
+  'theme:futuristic': [
+    '/audio/themes/futuristic/ambient.mp3',
+    '/audio/themes/futuristic/ambient_2.mp3',
+  ],
+  'theme:apocalyptic': [
+    '/audio/themes/apocalyptic/ambient.mp3',
+    '/audio/themes/apocalyptic/ambient_2.mp3',
+  ],
+  'theme:space': [
+    '/audio/themes/space/ambient.mp3',
+    '/audio/themes/space/ambient_2.mp3',
+  ],
+  'sfx:explosion':  ['/audio/sfx/explosion.mp3'],
+  'sfx:click':      ['/audio/sfx/click.mp3'],
+  'sfx:victory':    ['/audio/sfx/victory.mp3'],
+  'sfx:diplomacy':  ['/audio/sfx/diplomacy.mp3'],
+  'sfx:espionage':  ['/audio/sfx/espionage.mp3'],
+};
+
+const lastPicked = new Map<AudioCueName, string>();
+
+function pickVariant(cue: AudioCueName): string | null {
+  const pool = AUDIO_BANK[cue];
+  if (!pool || pool.length === 0) return null;
+  // Rewrite `/foo` → `./foo` under file:// so Electron packaged builds resolve.
+  const resolved = pool.map(assetUrl);
+  const candidates = resolved.filter(u => !missingUrls.has(u));
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+  const last = lastPicked.get(cue);
+  let pick = candidates[Math.floor(Math.random() * candidates.length)];
+  if (pick === last && candidates.length > 1) {
+    const others = candidates.filter(u => u !== last);
+    pick = others[Math.floor(Math.random() * others.length)];
+  }
+  lastPicked.set(cue, pick);
+  return pick;
+}
+
+function unlockAudio() {
   if (unlocked) return;
   unlocked = true;
-}
-
-function resolveCueUrl(cue: AudioCue): string | null {
-  try {
-    const gs = useGameStore.getState().gameState;
-    if (!gs) return null;
-    const theme = THEMES[gs.config.themeId];
-    if (!theme) return null;
-    const url = theme.audio?.[cue];
-    return url || null;
-  } catch {
-    return null;
+  // Try to kickstart any pending music that failed autoplay earlier.
+  if (currentMusic && currentMusic.paused) {
+    currentMusic.play().catch(() => { /* still blocked */ });
+    return;
+  }
+  // Music was requested but cleared (e.g. Home unmounted before first click).
+  // Replay the last cue so the menu still gets its soundtrack after the first
+  // user interaction. Fixes intermittent intro music on relaunch.
+  if (!currentMusic && currentMusicCue) {
+    playMusic(currentMusicCue, currentMusicOpts);
   }
 }
 
-function play(cue: AudioCue, volumeMult = 1) {
+function getOrLoad(url: string): HTMLAudioElement | null {
+  if (missingUrls.has(url)) return null;
+  let el = elementCache.get(url);
+  if (!el) {
+    el = new Audio(url);
+    el.preload = 'auto';
+    el.onerror = () => {
+      missingUrls.add(url);
+      elementCache.delete(url);
+      // If this was the currently-playing music, transparently retry with a
+      // different variant from the same cue. This fixes the "music plays
+      // sometimes" bug: when the first random pick is a missing file the
+      // browser fires `error` silently, and we now recover automatically.
+      if (currentMusic === el && currentMusicCue) {
+        const cue = currentMusicCue;
+        const opts = currentMusicOpts;
+        currentMusic = null;
+        // Defer to next tick so the error handler finishes before replay.
+        setTimeout(() => playMusic(cue, opts), 0);
+      }
+    };
+    elementCache.set(url, el);
+  }
+  return el;
+}
+
+export function playMusic(cue: AudioCueName, { loop = true, volumeMult = 1 }: { loop?: boolean; volumeMult?: number } = {}) {
+  const prefs = useAudioStore.getState();
+  // Remember what the caller wanted even if we cannot start right now, so
+  // that `unlockAudio()` (fired on first user interaction) can retry with
+  // the last requested cue instead of silently doing nothing.
+  currentMusicCue = cue;
+  currentMusicOpts = { loop, volumeMult };
+  if (prefs.muted) return;
+  const url = pickVariant(cue);
+  if (!url) return;
+  if (currentMusic) {
+    try { currentMusic.pause(); currentMusic.currentTime = 0; } catch { /* ignore */ }
+  }
+  const el = getOrLoad(url);
+  if (!el) return;
+  el.loop = loop;
+  el.volume = Math.max(0, Math.min(1, prefs.volume * volumeMult));
+  // When looping is disabled and we have multiple variants, auto-rotate at end
+  if (!loop && (AUDIO_BANK[cue]?.length || 0) > 1) {
+    el.onended = () => playMusic(cue, { loop: false, volumeMult });
+  }
+  currentMusic = el;
+  el.play().catch(() => { /* autoplay blocked; will retry on first interaction */ });
+}
+
+export function stopMusic() {
+  if (!currentMusic) return;
+  try { currentMusic.pause(); currentMusic.currentTime = 0; } catch { /* ignore */ }
+  currentMusic = null;
+  // Intentional: keep `currentMusicCue` set so a subsequent unlock can
+  // resume the last-requested cue. It is overwritten by the next playMusic().
+}
+
+export function playSfx(cue: AudioCueName, volumeMult = 1) {
   const prefs = useAudioStore.getState();
   if (prefs.muted) return;
-
-  const now = Date.now();
+  const nowMs = Date.now();
   const last = lastPlayed.get(cue) ?? 0;
-  if (now - last < THROTTLE_MS) return;
-  lastPlayed.set(cue, now);
-
-  const url = resolveCueUrl(cue);
+  if (nowMs - last < THROTTLE_MS) return;
+  lastPlayed.set(cue, nowMs);
+  const url = pickVariant(cue);
   if (!url) return;
-
+  const el = getOrLoad(url);
+  if (!el) return;
   try {
-    let el = cache.get(url);
-    if (!el) {
-      el = new Audio(url);
-      el.preload = 'auto';
-      cache.set(url, el);
-    }
-    try { el.currentTime = 0; } catch { /* some browsers throw on reset before metadata */ }
-    el.volume = Math.max(0, Math.min(1, prefs.volume * volumeMult));
-    const p = el.play();
-    if (p && typeof p.catch === 'function') p.catch(() => { /* autoplay blocked */ });
-  } catch {
-    /* silent fallback */
-  }
+    // Clone for overlapping SFX playback
+    const clone = el.cloneNode(true) as HTMLAudioElement;
+    clone.volume = Math.max(0, Math.min(1, prefs.volume * volumeMult));
+    clone.play().catch(() => { /* ignore */ });
+  } catch { /* silent */ }
 }
 
+export function applyVolume() {
+  const prefs = useAudioStore.getState();
+  if (currentMusic) currentMusic.volume = Math.max(0, Math.min(1, prefs.volume));
+}
+
+// Initial wire-up
 if (typeof window !== 'undefined') {
-  window.addEventListener('click', unlockOnce, { once: true });
-  window.addEventListener('keydown', unlockOnce, { once: true });
+  const unlockHandler = () => { unlockAudio(); };
+  window.addEventListener('click', unlockHandler);
+  window.addEventListener('keydown', unlockHandler);
+
+  // React to audio store changes
+  useAudioStore.subscribe((state, prev) => {
+    if (state.muted !== prev.muted && currentMusic) {
+      if (state.muted) { try { currentMusic.pause(); } catch { /* ignore */ } }
+      else { currentMusic.play().catch(() => { /* ignore */ }); }
+    }
+    if (state.volume !== prev.volume && currentMusic) {
+      currentMusic.volume = Math.max(0, Math.min(1, state.volume));
+    }
+  });
 }
 
-// Game events → audio cues
-eventBus.on('result:combat', () => play('combat', 1.0));
-eventBus.on('state:game_over', () => play('victory', 1.1));
-eventBus.on('result:build_complete', () => play('click', 0.7));
-eventBus.on('result:recruit_complete', () => play('click', 0.7));
-eventBus.on('result:sabotage', () => play('click', 0.9));
-eventBus.on('result:power_copy', () => play('click', 0.9));
-eventBus.on('result:diplomacy', () => play('click', 0.8));
-eventBus.on('result:exchange', () => play('click', 0.8));
+// Game events → SFX cues
+eventBus.on('result:combat', (p: any) => {
+  playSfx('sfx:explosion', p?.conquete ? 1.1 : 0.9);
+});
+eventBus.on('state:game_over', () => playSfx('sfx:victory', 1.0));
+eventBus.on('result:build_complete', () => playSfx('sfx:click', 0.7));
+eventBus.on('result:recruit_complete', () => playSfx('sfx:click', 0.7));
+eventBus.on('result:sabotage', () => playSfx('sfx:explosion', 0.8));
+eventBus.on('result:intel:sabotage', () => playSfx('sfx:explosion', 0.8));
+eventBus.on('result:intel:espionage', () => playSfx('sfx:espionage', 0.8));
+eventBus.on('result:intel:infiltration', () => playSfx('sfx:espionage', 0.8));
+eventBus.on('result:diplomacy', () => playSfx('sfx:diplomacy', 0.7));
+eventBus.on('result:exchange', () => playSfx('sfx:diplomacy', 0.7));
 
-export const audioSystem = { play };
+export const audioSystem = { playMusic, stopMusic, playSfx, applyVolume };

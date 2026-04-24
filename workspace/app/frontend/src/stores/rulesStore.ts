@@ -86,6 +86,18 @@ export const RULES_CATALOG: RuleDef[] = [
     description: 'Probabilité par tour qu\'un événement aléatoire se déclenche.',
     kind: 'number', defaultValue: 0.2, min: 0, max: 1, step: 0.05, category: 'economy',
   },
+  {
+    id: 'economy.supplyLinesEnabled',
+    label: 'Lignes de ravitaillement',
+    description: 'Territoires coupés de la capitale subissent un malus de production et de défense.',
+    kind: 'bool', defaultValue: true, category: 'economy',
+  },
+  {
+    id: 'economy.supplyMalusRatio',
+    label: 'Malus de ravitaillement (%)',
+    description: 'Fraction de production retirée aux territoires coupés de la capitale.',
+    kind: 'number', defaultValue: 0.5, min: 0.1, max: 0.9, step: 0.05, category: 'economy',
+  },
 
   // Diplomacy
   {

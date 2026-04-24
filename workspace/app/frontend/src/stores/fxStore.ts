@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { eventBus } from '../core/EventBus';
 import { CombatResult } from '../models/types';
+import { TurnPhase } from '../models/enums';
 
 /**
  * Ephemeral UI effects store — holds short-lived visual cues triggered by
@@ -33,20 +34,37 @@ export interface Toast {
   createdAt: number;
 }
 
+export interface PhaseFlash {
+  id: string;
+  phase: TurnPhase;
+  createdAt: number;
+}
+
 interface FxStore {
   territoryFx: TerritoryFx[];
   toasts: Toast[];
+  phaseFlash: PhaseFlash | null;
   addTerritoryFx: (t: Omit<TerritoryFx, 'id' | 'createdAt'>) => void;
   addToast: (kind: FxKind, message: string) => void;
+  triggerPhaseFlash: (phase: TurnPhase) => void;
   clearExpired: () => void;
 }
 
 const TERRITORY_FX_TTL = 1500;
 const TOAST_TTL = 2200;
+const PHASE_FLASH_TTL = 450;
 
 export const useFxStore = create<FxStore>((set, get) => ({
   territoryFx: [],
   toasts: [],
+  phaseFlash: null,
+  triggerPhaseFlash: (phase) => {
+    const id = `phase_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    set({ phaseFlash: { id, phase, createdAt: Date.now() } });
+    setTimeout(() => {
+      set((s) => (s.phaseFlash?.id === id ? { phaseFlash: null } : s));
+    }, PHASE_FLASH_TTL);
+  },
   addTerritoryFx: (fx) => {
     const id = `fx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const entry: TerritoryFx = { ...fx, id, createdAt: Date.now() };
@@ -132,5 +150,35 @@ export function wireFxListeners() {
   // Phase change cue (subtle) : only on phase_change into ACTION or a new round
   eventBus.on('turn:start', (p: { turn: number; playerIndex: number }) => {
     useFxStore.getState().addToast('phase', `▶ Tour ${p.turn} • Joueur ${p.playerIndex + 1}`);
+  });
+
+  // Fullscreen phase flash — one brief coloured pulse on every phase
+  // transition so the player always notices when the turn advances. The
+  // overlay component listens to `phaseFlash` and renders a timed fade.
+  eventBus.on('turn:phase_change', (p: { phase: TurnPhase }) => {
+    useFxStore.getState().triggerPhaseFlash(p.phase);
+  });
+
+  // Intelligence actions — rich visual feedback so the player always sees the result
+  eventBus.on('result:intel:espionage', (p: { blocked?: boolean }) => {
+    const fx = useFxStore.getState();
+    fx.addToast('sabotage', p.blocked ? '🛡️ Espionnage bloqué' : '🕵️ Espionnage réussi — voir journal');
+  });
+  eventBus.on('result:intel:recon', (p: { targetTerritoryId: string }) => {
+    const fx = useFxStore.getState();
+    fx.addTerritoryFx({ territoryId: p.targetTerritoryId, kind: 'sabotage', label: 'Recon' });
+    fx.addToast('sabotage', '🔭 Reconnaissance effectuée');
+  });
+  eventBus.on('result:intel:sabotage', (p: { targetTerritoryId: string }) => {
+    const fx = useFxStore.getState();
+    fx.addTerritoryFx({ territoryId: p.targetTerritoryId, kind: 'sabotage', label: 'Sabotage' });
+    fx.addToast('sabotage', '🕯️ Sabotage activé (-30% · 2t)');
+  });
+  eventBus.on('result:intel:counter', () => {
+    useFxStore.getState().addToast('diplomacy', '🛡️ Contre-espionnage activé (2t)');
+  });
+  eventBus.on('result:intel:infiltration', (p: { success: boolean }) => {
+    useFxStore.getState().addToast('sabotage',
+      p.success ? '🫥 Infiltration réussie — traité fragilisé' : '🫥 Infiltration échouée');
   });
 }

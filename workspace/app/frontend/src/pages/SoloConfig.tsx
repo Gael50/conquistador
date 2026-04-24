@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, Play, Shield, Users, Map as MapIcon, Palette, Sword, Laptop, Globe, HelpCircle, Edit3, Bot, User, MinusCircle } from 'lucide-react';
 import { FACTIONS } from '../data/factions';
-import { THEMES } from '../data/themes';
+import { THEMES, getTheme } from '../data/themes';
 import { createInitialGameState } from '../core/GameState';
 import { useGameStore } from '../stores/gameStore';
 import { AIDifficulty, GameMode, FactionStyle } from '../models/enums';
@@ -43,12 +43,18 @@ export default function SoloConfig() {
   const factions = Object.values(FACTIONS);
   const themes = Object.values(THEMES);
 
-  // Slot config : one slot per faction. Default = picked faction is human, others AI.
-  const [slots, setSlots] = useState<FactionSlot[]>(() => factions.map((f, idx) => ({
-    factionId: f.id,
-    kind: (f.id === 'lames_acier' ? 'human' : 'ai') as SlotKind,
-    name: f.id === 'lames_acier' ? 'Joueur' : `IA ${idx}`,
-  })));
+  // Slot config : one slot per faction. Default = 4 factions active (1 human
+  // + 3 IA), the 5th slot is empty. Keeps the match tighter and matches the
+  // project default. User can still activate the 5th faction from the UI.
+  const [slots, setSlots] = useState<FactionSlot[]>(() => factions.map((f, idx) => {
+    const isHumanFaction = f.id === 'lames_acier';
+    const isFifth = idx >= 4;
+    return {
+      factionId: f.id,
+      kind: (isHumanFaction ? 'human' : isFifth ? 'empty' : 'ai') as SlotKind,
+      name: isHumanFaction ? 'Joueur' : isFifth ? undefined : `IA ${idx}`,
+    };
+  }));
 
   // Keep slots' human assignment in sync with selectedFactionId.
   // SOLO : exactly one human (selected faction). HOTSEAT / MULTI : clicking
@@ -95,7 +101,8 @@ export default function SoloConfig() {
       difficulty,
       themeId,
       victory: { type: 'domination', value: 60 },
-      maxPlayers: Math.max(2, activeCount),
+      // Cap at 5 — project supports 2..5 factions, default is 4.
+      maxPlayers: Math.max(2, Math.min(5, activeCount)),
       mapId: 'SMALL',
       playerFactionId: selectedFactionId,
       slots: cleanSlots,
@@ -185,8 +192,8 @@ export default function SoloConfig() {
             <h3 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest ml-1">Configuration du Monde</h3>
             <div className="h-44 bg-zinc-900 border border-zinc-800 rounded-xl relative overflow-hidden flex items-center justify-center group shadow-inner">
                {/* Map Background Preview */}
-               <div className="absolute inset-0 bg-cover bg-center opacity-40 grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700" 
-                    style={{ backgroundImage: `url(${THEMES[themeId].assets.backgroundTexture})` }} />
+               <div className="absolute inset-0 bg-cover bg-center opacity-40 grayscale group-hover:grayscale-0 group-hover:scale-105 transition-all duration-700"
+                    style={{ backgroundImage: `url(${getTheme(themeId).assets.backgroundTexture})` }} />
                
                <MapIcon className="w-12 h-12 text-white/20 relative z-10" />
                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/20 to-transparent z-10" />

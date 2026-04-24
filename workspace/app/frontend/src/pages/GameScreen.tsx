@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGameStore } from '../stores/gameStore';
 import { TurnPhase } from '../models/enums';
 import { TurnManager } from '../core/TurnManager';
-import { THEMES } from '../data/themes';
+import { THEMES, getTheme } from '../data/themes';
 import { loadThemeMapConfig, territoriesFromNathanConfig } from '../data/mapConfig';
 
 import TopBar from '../components/game/TopBar';
@@ -18,17 +18,32 @@ import TerritoryPanel from '../components/game/TerritoryPanel';
 import FxToasts from '../components/game/FxToasts';
 import StrategicTimeline from '../components/game/StrategicTimeline';
 import TerritorialAlerts from '../components/game/TerritorialAlerts';
+import IntelResultPopup from '../components/game/IntelResultPopup';
+import PhaseFlash from '../components/game/PhaseFlash';
+import { useGameStore as useGs } from '../stores/gameStore';
+import { useGraphicsStore } from '../stores/graphicsStore';
+import { playMusic, stopMusic } from '../systems/AudioSystem';
 
 export default function GameScreen() {
   const navigate = useNavigate();
   const gameState = useGameStore(s => s.gameState);
   const selectedTerritoryId = useGameStore(s => s.selectedTerritoryId);
+  const gfx = useGraphicsStore();
 
-  const theme = gameState ? THEMES[gameState.config.themeId] : null;
+  const theme = gameState ? getTheme(gameState.config.themeId) : null;
 
   useEffect(() => {
     if (!gameState) navigate('/');
   }, [gameState, navigate]);
+
+  // Swap intro music for theme ambient when the game loads. Theme ambient is
+  // optional — the AudioSystem silently skips if the file is missing.
+  useEffect(() => {
+    if (!gameState) return;
+    const cue = `theme:${gameState.config.themeId}` as any;
+    playMusic(cue, { loop: true, volumeMult: 0.7 });
+    return () => stopMusic();
+  }, [gameState?.config.themeId]);
 
   useEffect(() => {
     if (gameState?.currentPhase === TurnPhase.START) {
@@ -132,29 +147,57 @@ export default function GameScreen() {
           <TopBar getZoneStyle={getZoneStyle} isZoneInvisible={isZoneInvisible} />
         </div>
 
-        {/* Gameplay FX toasts (ephemeral feedback) */}
-        <FxToasts />
+        {/* Gameplay FX toasts — gated by graphics prefs */}
+        {gfx.particleToasts && <FxToasts />}
 
         {/* Territorial alerts + phase banner (floating right) */}
-        <TerritorialAlerts />
+        {gfx.territorialAlerts && <TerritorialAlerts />}
 
-        {/* Strategic timeline bar (bottom, always visible) */}
-        <StrategicTimeline />
+        {/* Strategic timeline bar (bottom) */}
+        {gfx.strategicTimeline && <StrategicTimeline />}
 
-        {/* FLOATING TERRITORY DETAIL (appears only when a territory is selected) */}
-        {selectedTerritoryId && (
-          <div className="absolute z-30 pointer-events-auto" style={{ left: '2%', bottom: '2%', width: '28%', maxHeight: '45%' }}>
-            <div className="w-full h-full bg-zinc-950/85 backdrop-blur-md border border-amber-500/20 rounded-xl shadow-2xl overflow-hidden">
-              <TerritoryPanel />
-            </div>
-          </div>
-        )}
+        {/* FLOATING TERRITORY DETAIL — clamped to the 16:9 canvas so it never
+             overflows the viewport. Shows bottom-left by default, flips to
+             bottom-right if selection is on the map's left half. */}
+        {selectedTerritoryId && <ClampedTerritoryPanel territoryId={selectedTerritoryId} />}
 
       </div>
 
       <ModalsManager />
       <GameOverModal />
       <TutorialOverlay />
+      <IntelResultPopup />
+      <PhaseFlash />
+    </div>
+  );
+}
+
+/**
+ * Viewport-safe wrapper for the TerritoryPanel. Picks the side opposite to
+ * the selected territory (based on its x position in the 900×700 SVG grid)
+ * and clamps size so the panel always fits inside the 16:9 canvas.
+ */
+function ClampedTerritoryPanel({ territoryId }: { territoryId: string }) {
+  const territory = useGs(s => s.gameState?.territories.find(t => t.id === territoryId));
+  if (!territory) return null;
+  // Flip side based on horizontal position
+  const onLeftHalf = territory.position.x < 450;
+  const horizontalSide: React.CSSProperties = onLeftHalf
+    ? { right: '2%' }
+    : { left: '2%' };
+  return (
+    <div
+      className="absolute z-30 pointer-events-auto"
+      style={{
+        ...horizontalSide,
+        bottom: '6%',
+        width: 'min(30%, 420px)',
+        maxHeight: 'min(55%, 520px)',
+      }}
+    >
+      <div className="w-full h-full bg-zinc-950/90 backdrop-blur-md border border-amber-500/30 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.6)] overflow-hidden">
+        <TerritoryPanel />
+      </div>
     </div>
   );
 }

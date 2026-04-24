@@ -113,6 +113,63 @@ export const THEMES: Record<string, ThemeMeta> = {
 const LAYOUT_STORAGE_PREFIX = 'conquistador_layout_';
 
 /**
+ * Default theme id used as a fallback whenever a persisted or user-supplied
+ * theme id does not exist in the `THEMES` registry. Centralising this avoids
+ * crashes like `Cannot read properties of undefined (reading 'assets')` that
+ * happen when an old build wrote a theme id that has since been removed.
+ */
+export const DEFAULT_THEME_ID = 'medieval';
+
+/** Narrow a value to a valid theme id at runtime. */
+export function isValidThemeId(id: unknown): id is keyof typeof THEMES {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(THEMES, id);
+}
+
+/**
+ * Safe lookup for a theme by id. Returns the default theme when `id` is
+ * missing, stale, or not in the registry. Always returns a fully-populated
+ * `ThemeMeta` object so callers can freely read `.assets.*`.
+ */
+export function getTheme(id: string | null | undefined): ThemeMeta {
+  if (isValidThemeId(id)) return THEMES[id];
+  if (id && typeof console !== 'undefined') {
+    console.warn('[themes] invalid themeId, falling back to default', { id, fallback: DEFAULT_THEME_ID });
+  }
+  return THEMES[DEFAULT_THEME_ID];
+}
+
+/**
+ * Scrub any localStorage keys that reference a theme id no longer in the
+ * registry. Should be called once at boot before components render so that
+ * stale prefs from an older build cannot crash the render tree.
+ */
+export function purgeInvalidThemePrefs(): void {
+  if (typeof window === 'undefined') return;
+  const keys = ['conquistador_theme_pref'];
+  for (const key of keys) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw && !isValidThemeId(raw)) {
+        console.warn('[themes] purging invalid themeId from localStorage', { key, value: raw });
+        window.localStorage.setItem(key, DEFAULT_THEME_ID);
+      }
+    } catch { /* ignore */ }
+  }
+  // Also migrate any persisted game state that references a stale theme id.
+  try {
+    const raw = window.localStorage.getItem('conquistador-game');
+    if (!raw) return;
+    const blob = JSON.parse(raw);
+    const storedId = blob?.state?.themeId;
+    if (storedId && !isValidThemeId(storedId)) {
+      console.warn('[themes] resetting stale themeId inside gameStore blob', { storedId });
+      blob.state.themeId = DEFAULT_THEME_ID;
+      window.localStorage.setItem('conquistador-game', JSON.stringify(blob));
+    }
+  } catch { /* ignore corrupted blob; gameStore has its own recovery path */ }
+}
+
+/**
  * Load theme layouts from two sources (in this order) :
  *   1. localStorage — works in both web and Electron / file:// contexts.
  *   2. fetch('/themes/<id>/layout.json') — only in web (served by Vite).
@@ -126,10 +183,17 @@ export const loadThemeLayouts = async () => {
       if (typeof window !== 'undefined') {
         const raw = window.localStorage.getItem(`${LAYOUT_STORAGE_PREFIX}${themeId}`);
         if (raw) {
-          const stored = JSON.parse(raw);
-          if (stored && stored.zones) {
-            THEMES[themeId].layout = stored;
-            continue;
+          try {
+            const stored = JSON.parse(raw);
+            if (stored && stored.zones) {
+              THEMES[themeId].layout = stored;
+              continue;
+            }
+          } catch (e) {
+            // Corrupted JSON — remove the bad key so it does not block future
+            // boots. This was a source of "white screen on relaunch" reports.
+            console.warn('[themes] corrupted layout JSON, resetting', themeId, e);
+            try { window.localStorage.removeItem(`${LAYOUT_STORAGE_PREFIX}${themeId}`); } catch { /* ignore */ }
           }
         }
       }
@@ -139,13 +203,18 @@ export const loadThemeLayouts = async () => {
     if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
       continue;
     }
+    // Wrap the fetch in a 2 s timeout so a missing dev server does not hang
+    // the whole app startup and cause a blank screen on relaunch.
     try {
-      const response = await fetch(`/themes/${themeId}/layout.json`);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2000);
+      const response = await fetch(`/themes/${themeId}/layout.json`, { signal: controller.signal });
+      clearTimeout(timeout);
       if (response.ok) {
         const customLayout = await response.json();
-        THEMES[themeId].layout = customLayout;
+        if (customLayout && customLayout.zones) THEMES[themeId].layout = customLayout;
       }
-    } catch { /* ignore missing file */ }
+    } catch { /* ignore missing file / timeout / abort */ }
   }
 };
 

@@ -3,7 +3,9 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { loadThemeLayouts } from './data/themes';
+import { loadThemeLayouts, purgeInvalidThemePrefs } from './data/themes';
+import { hydrateFromBridge, installLocalStorageMirror } from './lib/sharedStorage';
+import AppErrorBoundary from './components/AppErrorBoundary';
 
 /**
  * Pick the router based on the runtime context :
@@ -25,6 +27,10 @@ import Lobby from './pages/Lobby';
 import HUDEditor from './pages/HUDEditor';
 import TerritoryEditor from './pages/TerritoryEditor';
 import UnifiedEditor from './pages/UnifiedEditor';
+import UltrareviewPage from './pages/UltrareviewPage';
+import UltraviewTrackerPage from './pages/UltraviewTrackerPage';
+import QuickCaptureModal from './components/game/QuickCaptureModal';
+import AutoHostPage from './pages/AutoHostPage';
 
 const queryClient = new QueryClient();
 
@@ -38,6 +44,10 @@ const AppRoutes = () => (
     <Route path="/editor" element={<UnifiedEditor />} />
     <Route path="/editor/hud" element={<HUDEditor />} />
     <Route path="/editor/territories" element={<TerritoryEditor />} />
+    <Route path="/ultrareview" element={<UltrareviewPage />} />
+    <Route path="/ultraview" element={<UltraviewTrackerPage />} />
+    <Route path="/ultraview/tracker" element={<UltraviewTrackerPage />} />
+    <Route path="/autohost" element={<AutoHostPage />} />
   </Routes>
 );
 
@@ -45,7 +55,34 @@ const App = () => {
   const [layoutsLoaded, setLayoutsLoaded] = useState(false);
 
   useEffect(() => {
-    loadThemeLayouts().then(() => setLayoutsLoaded(true));
+    // Hydrate localStorage from the Electron config file (if available) so
+    // HUD/graphics/tracker prefs saved in the web build apply to the .exe too.
+    // Every step is wrapped so any failure still lets the app start rather
+    // than freezing on the loading screen (root cause of "écran blanc au
+    // relancement").
+    let cancelled = false;
+    const safetyTimeout = setTimeout(() => {
+      if (!cancelled) {
+        console.warn('[App] boot safety timeout — forcing layoutsLoaded=true');
+        setLayoutsLoaded(true);
+      }
+    }, 4000);
+
+    (async () => {
+      try { await hydrateFromBridge(); } catch (e) { console.warn('[App] hydrateFromBridge failed', e); }
+      try { installLocalStorageMirror(); } catch (e) { console.warn('[App] installLocalStorageMirror failed', e); }
+      // Scrub any persisted theme id that no longer exists in the registry
+      // before components render. Prevents `THEMES[id].assets` crashes when an
+      // old build wrote a theme id that was later removed.
+      try { purgeInvalidThemePrefs(); } catch (e) { console.warn('[App] purgeInvalidThemePrefs failed', e); }
+      try { await loadThemeLayouts(); } catch (e) { console.warn('[App] loadThemeLayouts failed', e); }
+      if (!cancelled) {
+        clearTimeout(safetyTimeout);
+        setLayoutsLoaded(true);
+      }
+    })();
+
+    return () => { cancelled = true; clearTimeout(safetyTimeout); };
   }, []);
 
   if (!layoutsLoaded) {
@@ -53,14 +90,18 @@ const App = () => {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router>
-          <AppRoutes />
-        </Router>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster />
+          <Router>
+            <AppRoutes />
+            {/* QuickCapture is mounted globally so Ctrl+Shift+U works anywhere. */}
+            <QuickCaptureModal />
+          </Router>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   );
 };
 

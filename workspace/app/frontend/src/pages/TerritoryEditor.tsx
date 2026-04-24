@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Plus, Trash2, Copy, Save, Download, Upload, Eye, EyeOff, Grid, Crosshair, MapPin, FileText, Lock, Unlock, Pencil, Move } from 'lucide-react';
 import { generateTerritories } from '../data/territories';
-import { THEMES } from '../data/themes';
+import { THEMES, getTheme } from '../data/themes';
 import { Territory } from '../models/types';
 import { TerrainType, StrategicValue } from '../models/enums';
 import {
@@ -62,7 +62,7 @@ export default function TerritoryEditor() {
   const [history, setHistory] = useState<EditorTerritory[][]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
 
-  const theme = THEMES[themeId];
+  const theme = getTheme(themeId);
   const selected = territories.find(t => t.id === selectedId) || null;
   const svgRef = useRef<SVGSVGElement>(null);
 

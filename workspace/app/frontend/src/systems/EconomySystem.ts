@@ -3,6 +3,24 @@ import { useGameStore } from '../stores/gameStore';
 import { TurnPhase, LogCategory, LogSeverity } from '../models/enums';
 import { LogEntry, Player, Territory } from '../models/types';
 import { getSeasonModifiers } from './SeasonSystem';
+import { computeSuppliedTerritories } from './SupplySystem';
+import { getRule } from '../stores/rulesStore';
+
+/**
+ * Taxation multipliers applied at production time. Low tax sacrifices gold
+ * for a small population-growth bonus (happier population), high tax boosts
+ * gold but slows growth. Normal is the baseline (no effect).
+ */
+const TAX_ARGENT_MULT: Record<'low' | 'normal' | 'high', number> = {
+  low: 0.70,
+  normal: 1.00,
+  high: 1.30,
+};
+const TAX_GROWTH_BONUS: Record<'low' | 'normal' | 'high', number> = {
+  low: 0.02,
+  normal: 0.00,
+  high: -0.03,
+};
 
 class EconomySystem {
   constructor() {
@@ -21,6 +39,9 @@ class EconomySystem {
 
     const season = getSeasonModifiers();
 
+    const supplyEnabled = getRule<boolean>('economy.supplyLinesEnabled', true);
+    const supplyMalus = getRule<number>('economy.supplyMalusRatio', 0.5);
+
     updateGameState((state) => {
       for (const player of state.players) {
         if (player.eliminated) continue;
@@ -29,19 +50,30 @@ class EconomySystem {
         let nourritureTotal = 0;
         let eauTotal = 0;
         let croissanceTotal = 0;
+        let cutOffCount = 0;
 
         const playerTerritories = state.territories.filter(t => t.ownerId === player.id);
+        const suppliedIds = supplyEnabled
+          ? computeSuppliedTerritories(state.territories, player.id)
+          : null;
 
         const activeFactionIds = [player.faction.id];
         if (player.power.copiedPowerId) activeFactionIds.push(player.power.copiedPowerId);
 
+        const taxLevel = player.taxLevel ?? 'normal';
+        const taxArgentMult = TAX_ARGENT_MULT[taxLevel];
+
         for (const t of playerTerritories) {
-          // Argent
+          const cutOff = suppliedIds ? !suppliedIds.has(t.id) : false;
+          const supplyFactor = cutOff ? Math.max(0, 1 - supplyMalus) : 1;
+          if (cutOff) cutOffCount += 1;
+
+          // Argent — tax policy scales gold output on top of building/faction bonuses
           let argentBase = t.habitants * 1;
           let argentMultiplier = 1;
           if (t.buildings.includes('marche')) argentMultiplier += 0.25;
           if (activeFactionIds.includes('guilde_doree')) argentMultiplier += 0.50;
-          argentTotal += Math.floor(argentBase * argentMultiplier);
+          argentTotal += Math.floor(argentBase * argentMultiplier * taxArgentMult * supplyFactor);
 
           // Nourriture (saison : ±foodBonus)
           if (t.buildings.includes('ferme') && t.fermiers > 0) {
@@ -49,13 +81,21 @@ class EconomySystem {
             let nourritureMultiplier = 1 + season.foodBonus;
             if (t.productionBonus) nourritureMultiplier += 0.50;
             if (t.sabotaged) nourritureMultiplier -= 0.30;
-            nourritureTotal += Math.max(0, Math.floor(nourritureBase * nourritureMultiplier));
+            nourritureTotal += Math.max(0, Math.floor(nourritureBase * nourritureMultiplier * supplyFactor));
           }
 
           // Eau (saison : ±waterBonus)
           let eauBase = t.waterSources * 3;
           let eauBonus = t.buildings.includes('puits') ? 3 : 0;
-          eauTotal += Math.max(0, Math.floor((eauBase + eauBonus) * (1 + season.waterBonus)));
+          eauTotal += Math.max(0, Math.floor((eauBase + eauBonus) * (1 + season.waterBonus) * supplyFactor));
+        }
+
+        if (cutOffCount > 0) {
+          state.journal.push(this.createLog(
+            state,
+            `⛓️ Ravitaillement coupé — ${player.faction.name} : ${cutOffCount} territoire(s) isolé(s), production réduite de ${Math.round(supplyMalus * 100)}%.`,
+            LogSeverity.WARNING,
+          ));
         }
 
         // Ajout aux ressources globales
@@ -68,10 +108,10 @@ class EconomySystem {
         player.stats.totalFoodProduced += nourritureTotal;
         player.stats.totalWaterProduced += eauTotal;
 
-        // Croissance naturelle (affectée par saison : ±growthBonus)
+        // Croissance naturelle (affectée par saison : ±growthBonus, taxation : ±taxGrowthBonus)
         if (player.resources.nourriture > 0 && player.resources.eau > 0) {
           const totalHabitants = playerTerritories.reduce((sum, t) => sum + t.habitants, 0);
-          const growthRate = Math.max(0, 0.05 + season.growthBonus);
+          const growthRate = Math.max(0, 0.05 + season.growthBonus + TAX_GROWTH_BONUS[taxLevel]);
           croissanceTotal = Math.floor(totalHabitants * growthRate);
           
           // Répartition simple (ajouter un habitant par territoire jusqu'à épuisement, dans la limite max)
@@ -194,12 +234,14 @@ class EconomySystem {
     const activeFactionIds = [player.faction.id];
     if (player.power?.copiedPowerId) activeFactionIds.push(player.power.copiedPowerId);
 
+    const taxArgentMult = TAX_ARGENT_MULT[(player.taxLevel ?? 'normal') as 'low' | 'normal' | 'high'];
+
     for (const t of playerTerritories) {
       let argentBase = t.habitants * 1;
       let argentMultiplier = 1;
       if (t.buildings.includes('marche')) argentMultiplier += 0.25;
       if (activeFactionIds.includes('guilde_doree')) argentMultiplier += 0.50;
-      argentTotal += Math.floor(argentBase * argentMultiplier);
+      argentTotal += Math.floor(argentBase * argentMultiplier * taxArgentMult);
 
       if (t.buildings.includes('ferme') && t.fermiers > 0) {
         let nourritureBase = t.fermiers * 2;

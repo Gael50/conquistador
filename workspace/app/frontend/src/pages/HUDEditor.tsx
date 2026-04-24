@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { THEMES, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
+import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
 
 export default function HUDEditor() {
   const navigate = useNavigate();
   const [themeId, setThemeId] = useState(Object.keys(THEMES)[0]);
-  const theme = THEMES[themeId];
+  const theme = getTheme(themeId);
 
   // Clone layout so we can edit it without mutating the original reference right away
   const [layout, setLayout] = useState(JSON.parse(JSON.stringify(theme.layout)));
@@ -83,7 +83,7 @@ export default function HUDEditor() {
 
       // 2. Packaged Electron : no server → fall back to default layout
       if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-        setLayout(JSON.parse(JSON.stringify(THEMES[themeId].layout)));
+        setLayout(JSON.parse(JSON.stringify(getTheme(themeId).layout)));
         return;
       }
 
@@ -97,7 +97,7 @@ export default function HUDEditor() {
         }
       } catch { /* ignore */ }
 
-      setLayout(JSON.parse(JSON.stringify(THEMES[themeId].layout)));
+      setLayout(JSON.parse(JSON.stringify(getTheme(themeId).layout)));
     };
     fetchLayout();
   }, [themeId]);
@@ -191,7 +191,7 @@ export default function HUDEditor() {
   const resetZone = () => {
     if (!selectedZone) return;
     pushHistory(layout);
-    const defaultLayoutData = THEMES[themeId].layout;
+    const defaultLayoutData = getTheme(themeId).layout;
     if (defaultLayoutData.zones[selectedZone]) {
       setLayout((prev: any) => ({
         ...prev,
@@ -243,7 +243,7 @@ export default function HUDEditor() {
   const resetLayoutToDefault = () => {
     if (!confirm('Réinitialiser le layout au défaut pour ce thème ?')) return;
     clearThemeLayoutLocal(themeId);
-    const fresh = JSON.parse(JSON.stringify(THEMES[themeId].layout));
+    const fresh = JSON.parse(JSON.stringify(getTheme(themeId).layout));
     setLayout(fresh);
     setSelectedZone(null);
   };

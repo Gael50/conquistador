@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { GameState } from '../models/types';
+import { GameState, TaxLevel } from '../models/types';
 import { MapMode } from '../models/enums';
 
 export interface GameStore {
@@ -16,6 +16,7 @@ export interface GameStore {
   // Actions
   setGameState: (state: Partial<GameState>) => void;
   updateGameState: (updater: (state: GameState) => GameState) => void;
+  clearGameState: () => void;
   selectTerritory: (id: string | null) => void;
   setMapMode: (mode: MapMode) => void;
   addNotification: (notif: NotificationItem) => void;
@@ -23,6 +24,7 @@ export interface GameStore {
   // tslint:disable-next-line:no-any
   openModal: (modalId: string, payload?: any) => void;
   closeModal: () => void;
+  setPlayerTaxLevel: (playerId: string, level: TaxLevel) => void;
 }
 
 export interface NotificationItem {
@@ -50,6 +52,14 @@ export const useGameStore = create<GameStore>((set) => ({
       gameState: store.gameState ? updater(store.gameState) : null,
     })),
 
+  clearGameState: () => set({
+    gameState: null,
+    selectedTerritoryId: null,
+    activeModal: null,
+    modalPayload: null,
+    notifications: [],
+  }),
+
   selectTerritory: (id) => set({ selectedTerritoryId: id }),
 
   setMapMode: (mode) => set({ mapMode: mode }),
@@ -65,8 +75,17 @@ export const useGameStore = create<GameStore>((set) => ({
     })),
 
   openModal: (modalId, payload) => set({ activeModal: modalId, modalPayload: payload }),
-  
+
   closeModal: () => set({ activeModal: null, modalPayload: null }),
+
+  setPlayerTaxLevel: (playerId, level) =>
+    set((store) => {
+      if (!store.gameState) return store;
+      const players = store.gameState.players.map((p) =>
+        p.id === playerId ? { ...p, taxLevel: level } : p
+      );
+      return { gameState: { ...store.gameState, players } };
+    }),
 }));
 
 // Selectors

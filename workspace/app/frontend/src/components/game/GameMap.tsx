@@ -1,10 +1,11 @@
-import { useGameStore } from '../../stores/gameStore';
+import { useGameStore, useCurrentPlayer } from '../../stores/gameStore';
 import { useFxStore } from '../../stores/fxStore';
 import { Territory } from '../../models/types';
-import { THEMES } from '../../data/themes';
+import { THEMES, getTheme } from '../../data/themes';
 import { loadThemeMapConfig, resolveMapImageUrl, MapConfig } from '../../data/mapConfig';
 import { Sword, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { resolveTerritoryStates } from '../../core/territoryState';
 
 const MAP_BG_STORAGE_KEY = 'conquistador_map_bg_visible';
 
@@ -23,6 +24,7 @@ export default function GameMap() {
   const selectedId = useGameStore(s => s.selectedTerritoryId);
   const selectTerritory = useGameStore(s => s.selectTerritory);
   const territoryFx = useFxStore(s => s.territoryFx);
+  const currentPlayer = useCurrentPlayer();
 
   const [bgVisible, setBgVisible] = useState<boolean>(() => {
     try {
@@ -73,7 +75,7 @@ export default function GameMap() {
   }, []);
 
   if (!gameState) return null;
-  const theme = THEMES[gameState.config.themeId];
+  const theme = getTheme(gameState.config.themeId);
 
   const fxByTerritory = new Map<string, typeof territoryFx[0]>();
   for (const fx of territoryFx) {
@@ -198,6 +200,7 @@ export default function GameMap() {
         {gameState.territories.map((t) => {
           if (t.visible === false) return null;
           const fx = fxByTerritory.get(t.id);
+          const visual = resolveTerritoryStates(t, gameState, currentPlayer, selectedId, fx ? { kind: fx.kind } : undefined);
           return (
             <div key={`node-${t.id}`}>
               <TerritoryNode
@@ -209,6 +212,7 @@ export default function GameMap() {
                     ? gameState.players.find(p => p.id === t.ownerId)?.faction.colorPrimary || 'transparent'
                     : 'transparent'
                 }
+                stateClasses={visual.classes}
               />
               {fx?.label && (
                 <div
@@ -239,11 +243,11 @@ export default function GameMap() {
   );
 }
 
-function TerritoryNode({ territory, isSelected, onClick, ownerColor }: { territory: Territory; isSelected: boolean; onClick: () => void; ownerColor: string }) {
+function TerritoryNode({ territory, isSelected, onClick, ownerColor, stateClasses }: { territory: Territory; isSelected: boolean; onClick: () => void; ownerColor: string; stateClasses?: string }) {
   return (
     <button
       onClick={onClick}
-      className={`absolute z-10 transition-all duration-300 game-map-node ${isSelected ? 'z-40' : ''}`}
+      className={`absolute z-10 transition-all duration-300 game-map-node ${isSelected ? 'z-40' : ''} ${stateClasses || ''}`}
       style={{
         width: '10vw',
         left: `${(territory.position.x / 900) * 100}%`,

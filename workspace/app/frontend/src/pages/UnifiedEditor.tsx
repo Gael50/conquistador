@@ -4,7 +4,7 @@ import {
   ChevronLeft, Home, Image as ImageIcon, Layout, Map as MapIcon, Save, RotateCcw,
   Eye, EyeOff, Grid, Undo2, Plus, Trash2,
 } from 'lucide-react';
-import { THEMES, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
+import { THEMES, getTheme, saveThemeLayoutLocal, clearThemeLayoutLocal } from '../data/themes';
 import { generateTerritories } from '../data/territories';
 import {
   loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, toNathanConfig,
@@ -20,7 +20,7 @@ import { TerrainType, StrategicValue } from '../models/enums';
  * Source grid : 1920 × 1080 (same as theme.layout.sourceResolution).
  */
 
-type Tab = 'hud' | 'territories' | 'map';
+export type Tab = 'hud' | 'territories' | 'map';
 
 const SOURCE_W = 1920;
 const SOURCE_H = 1080;
@@ -58,7 +58,7 @@ export default function UnifiedEditor() {
   const [showGrid, setShowGrid] = useState(true);
 
   // --- HUD Layout state ---
-  const [layout, setLayout] = useState<any>(() => JSON.parse(JSON.stringify(THEMES[themeId].layout)));
+  const [layout, setLayout] = useState<any>(() => JSON.parse(JSON.stringify(getTheme(themeId).layout)));
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
@@ -90,7 +90,7 @@ export default function UnifiedEditor() {
 
   // Reload layout + territories + map on theme change
   useEffect(() => {
-    setLayout(JSON.parse(JSON.stringify(THEMES[themeId].layout)));
+    setLayout(JSON.parse(JSON.stringify(getTheme(themeId).layout)));
     try {
       const storedLayout = localStorage.getItem(`conquistador_layout_${themeId}`);
       if (storedLayout) {
@@ -106,7 +106,7 @@ export default function UnifiedEditor() {
     (async () => {
       const cfg = await loadThemeMapConfig(themeId);
       if (cancelled) return;
-      const url = (stored || resolveMapImageUrl(themeId, cfg) || THEMES[themeId].assets.backgroundTexture || null);
+      const url = (stored || resolveMapImageUrl(themeId, cfg) || getTheme(themeId).assets.backgroundTexture || null);
       setMapUrl(url);
       if (cfg && Array.isArray(cfg.territories) && cfg.territories.length > 0) {
         setTerritories(territoriesFromNathanConfig(cfg));
@@ -190,7 +190,7 @@ export default function UnifiedEditor() {
   const resetLayout = () => {
     if (!confirm('Réinitialiser le layout HUD pour ce thème ?')) return;
     clearThemeLayoutLocal(themeId);
-    setLayout(JSON.parse(JSON.stringify(THEMES[themeId].layout)));
+    setLayout(JSON.parse(JSON.stringify(getTheme(themeId).layout)));
   };
 
   // --- Map upload + controls ---
@@ -209,7 +209,7 @@ export default function UnifiedEditor() {
     setCustomOverride(null);
     (async () => {
       const cfg = await loadThemeMapConfig(themeId);
-      setMapUrl(resolveMapImageUrl(themeId, cfg) || THEMES[themeId].assets.backgroundTexture || null);
+      setMapUrl(resolveMapImageUrl(themeId, cfg) || getTheme(themeId).assets.backgroundTexture || null);
     })();
   };
 
@@ -238,7 +238,7 @@ export default function UnifiedEditor() {
     setTerritories(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
   };
   const saveTerritories = () => {
-    const themeMapImage = THEMES[themeId].assets.backgroundTexture || undefined;
+    const themeMapImage = getTheme(themeId).assets.backgroundTexture || undefined;
     const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
     saveThemeMapConfigLocal(themeId, cfg);
     alert('Territoires sauvegardés (localStorage).');
@@ -333,8 +333,8 @@ export default function UnifiedEditor() {
               width: 'min(100%, calc(100vh * 1.7777 - 8rem))',
               aspectRatio: '16/9',
               background: '#000',
-              backgroundImage: showHudImage && THEMES[themeId].assets.hudImage
-                ? `url(${THEMES[themeId].assets.hudImage})`
+              backgroundImage: showHudImage && getTheme(themeId).assets.hudImage
+                ? `url(${getTheme(themeId).assets.hudImage})`
                 : 'none',
               backgroundSize: 'cover',
               backgroundPosition: 'center',
@@ -387,46 +387,15 @@ export default function UnifiedEditor() {
               />
             )}
 
-            {/* TERRITORY SVG LAYER */}
+            {/* TERRITORY SVG LAYER + polygon editor when on territories tab */}
             {showTerritories && (
-              <svg
-                className="absolute inset-0 w-full h-full"
-                viewBox={`0 0 ${MAP_VIEW_W} ${MAP_VIEW_H}`}
-                preserveAspectRatio="xMidYMid meet"
-                style={{ zIndex: 8, pointerEvents: tab === 'territories' ? 'auto' : 'none' }}
-              >
-                {territories.map(t => {
-                  if (t.visible === false) return null;
-                  if (!t.svgPolygon && !t.svgPath) return null;
-                  const isSel = selectedTerritoryId === t.id;
-                  const color = isSel ? '#d4af37' : 'rgba(255,255,255,0.5)';
-                  const common = {
-                    fill: isSel ? 'rgba(245,158,11,0.3)' : 'rgba(255,255,255,0.08)',
-                    stroke: color,
-                    strokeWidth: isSel ? 3 : 1.5,
-                    className: tab === 'territories' ? 'cursor-pointer' : '',
-                    onClick: () => tab === 'territories' && setSelectedTerritoryId(t.id),
-                  };
-                  return (
-                    <g key={t.id}>
-                      {t.svgPath
-                        ? <path d={t.svgPath} {...common} />
-                        : <polygon points={t.svgPolygon} {...common} />}
-                      <text
-                        x={t.position.x}
-                        y={t.position.y}
-                        textAnchor="middle"
-                        fill="white"
-                        fontSize={12}
-                        fontWeight={800}
-                        style={{ pointerEvents: 'none', textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}
-                      >
-                        {t.name}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+              <TerritorySvgLayer
+                territories={territories}
+                setTerritories={setTerritories}
+                selectedId={selectedTerritoryId}
+                setSelectedId={setSelectedTerritoryId}
+                tab={tab}
+              />
             )}
 
             {/* HUD ZONES OVERLAY */}
@@ -488,7 +457,7 @@ function TabBtn({ active, onClick, icon, label }: { active: boolean; onClick: ()
 
 /* ===================== HUD PANEL ===================== */
 function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout, resetLayout, undo, pushHist }: any) {
-  const updateField = (field: string, value: number | boolean) => {
+  const updateField = (field: string, value: number | boolean | string) => {
     if (!selectedZone) return;
     pushHist(layout);
     setLayout((prev: any) => {
@@ -499,15 +468,90 @@ function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout
   };
   const zone = selectedZone ? layout.zones[selectedZone] : null;
 
+  const duplicateZone = () => {
+    if (!selectedZone) return;
+    const base = layout.zones[selectedZone];
+    const newName = `${selectedZone}_copy${Date.now() % 1000}`;
+    pushHist(layout);
+    setLayout((prev: any) => ({ ...prev, zones: { ...prev.zones, [newName]: { ...base, x: (base.x + 20), y: (base.y + 20) } } }));
+    setSelectedZone(newName);
+  };
+  const deleteZone = () => {
+    if (!selectedZone) return;
+    if (!confirm(`Supprimer la zone "${selectedZone}" ?`)) return;
+    pushHist(layout);
+    setLayout((prev: any) => {
+      const out = { ...prev, zones: { ...prev.zones } };
+      delete out.zones[selectedZone];
+      return out;
+    });
+    setSelectedZone(null);
+  };
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify(layout, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `layout_${Date.now()}.json`; a.click();
+    URL.revokeObjectURL(url);
+  };
+  const importJson = (file: File) => {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const parsed = JSON.parse(String(r.result));
+        if (parsed?.zones) {
+          pushHist(layout);
+          setLayout(parsed);
+          alert('Layout importé.');
+        } else alert('Fichier JSON invalide.');
+      } catch (e) { alert(`Erreur d'import : ${e}`); }
+    };
+    r.readAsText(file);
+  };
+  const savePreset = () => {
+    const name = prompt('Nom du preset ?', `preset_${Date.now() % 10000}`);
+    if (!name) return;
+    try {
+      const map = JSON.parse(localStorage.getItem('conquistador_layout_presets') || '{}');
+      map[name] = layout;
+      localStorage.setItem('conquistador_layout_presets', JSON.stringify(map));
+      alert(`Preset « ${name} » sauvegardé.`);
+    } catch { /* ignore */ }
+  };
+  const loadPreset = () => {
+    try {
+      const map = JSON.parse(localStorage.getItem('conquistador_layout_presets') || '{}');
+      const names = Object.keys(map);
+      if (!names.length) { alert('Aucun preset sauvegardé.'); return; }
+      const pick = prompt(`Charger un preset :\n${names.join('\n')}\n\nEntrer un nom :`, names[0]);
+      if (!pick || !map[pick]) return;
+      pushHist(layout);
+      setLayout(map[pick]);
+      alert(`Preset « ${pick} » chargé.`);
+    } catch { /* ignore */ }
+  };
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-2">
+      <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-1.5">
         <ToolBtn icon={<Save className="w-3.5 h-3.5" />} label="Sauver" onClick={saveLayout} />
         <ToolBtn icon={<RotateCcw className="w-3.5 h-3.5" />} label="Reset" onClick={resetLayout} />
         <ToolBtn icon={<Undo2 className="w-3.5 h-3.5" />} label="Undo" onClick={undo} />
+        <ToolBtn icon={<Plus className="w-3.5 h-3.5" />} label="Dupliquer" onClick={duplicateZone} />
+        <ToolBtn icon={<Trash2 className="w-3.5 h-3.5" />} label="Supprimer" onClick={deleteZone} />
       </div>
+      <div className="p-3 border-b border-zinc-800 flex flex-wrap gap-1.5">
+        <ToolBtn label="Export JSON" icon={<Save className="w-3.5 h-3.5" />} onClick={exportJson} />
+        <label className="flex items-center gap-1 px-2 py-1 rounded bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-xs font-bold text-zinc-200 cursor-pointer">
+          Import JSON
+          <input type="file" accept="application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); }} />
+        </label>
+        <ToolBtn label="Preset +" icon={<Save className="w-3.5 h-3.5" />} onClick={savePreset} />
+        <ToolBtn label="Charger preset" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={loadPreset} />
+      </div>
+
       <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
-        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Zones</div>
+        <div className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Zones ({Object.keys(layout.zones).length})</div>
         <div className="grid grid-cols-2 gap-1">
           {Object.keys(layout.zones).map((n: string) => (
             <button
@@ -516,7 +560,7 @@ function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout
               className={`text-left px-2 py-1 rounded text-[11px] font-bold border truncate
                 ${selectedZone === n ? 'bg-amber-500/20 border-amber-500 text-amber-100' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'}`}
             >
-              {n}
+              {n}{layout.zones[n].invisible ? ' · 👁️‍🗨️' : ''}
             </button>
           ))}
         </div>
@@ -529,15 +573,220 @@ function HudPanel({ layout, setLayout, selectedZone, setSelectedZone, saveLayout
               <NumInput label="Largeur" value={zone.width} onChange={(v) => updateField('width', v)} min={10} />
               <NumInput label="Hauteur" value={zone.height} onChange={(v) => updateField('height', v)} min={10} />
               <NumInput label="zIndex" value={zone.zIndex || 20} onChange={(v) => updateField('zIndex', v)} />
+              <NumInput label="Opacité ×100" value={Math.round((zone.opacity ?? 1) * 100)} min={0} onChange={(v) => updateField('opacity', Math.max(0, Math.min(1, v / 100)))} />
             </div>
             <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
               <input type="checkbox" checked={!!zone.invisible} onChange={(e) => updateField('invisible', e.target.checked)} />
-              Zone masquée
+              Zone masquée (reste réservée, sans rendu)
+            </label>
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+              <input type="checkbox" checked={!!zone.locked} onChange={(e) => updateField('locked', e.target.checked)} />
+              Verrouillée (non déplaçable)
+            </label>
+            <label className="block text-xs text-zinc-400">
+              Libellé personnalisé
+              <input
+                type="text"
+                value={zone.label || ''}
+                onChange={(e) => updateField('label', e.target.value)}
+                className="w-full mt-1 bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-sm"
+                placeholder="Laisser vide pour la valeur par défaut"
+              />
+            </label>
+            <label className="block text-xs text-zinc-400">
+              Classe CSS additionnelle
+              <input
+                type="text"
+                value={zone.customClass || ''}
+                onChange={(e) => updateField('customClass', e.target.value)}
+                className="w-full mt-1 bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-sm font-mono"
+                placeholder="ex: font-black text-amber-300"
+              />
             </label>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+/* ================ TERRITORY SVG LAYER (interactive) ================ */
+function TerritorySvgLayer({ territories, setTerritories, selectedId, setSelectedId, tab }: {
+  territories: Territory[];
+  setTerritories: React.Dispatch<React.SetStateAction<Territory[]>>;
+  selectedId: string | null;
+  setSelectedId: (id: string | null) => void;
+  tab: Tab;
+}) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragState = useRef<
+    | { kind: 'body'; id: string; start: { x: number; y: number }; origPoly?: string; origPos: { x: number; y: number }; origPath?: string }
+    | { kind: 'vertex'; id: string; pointIndex: number; origPoly: string }
+    | null
+  >(null);
+
+  const clientToSvg = (cx: number, cy: number) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: ((cx - rect.left) / rect.width) * MAP_VIEW_W,
+      y: ((cy - rect.top) / rect.height) * MAP_VIEW_H,
+    };
+  };
+
+  const parsePoints = (s: string): Array<{ x: number; y: number }> => {
+    if (!s) return [];
+    return s.trim().split(/\s+/).map(pair => {
+      const [x, y] = pair.split(',').map(Number);
+      return { x: x || 0, y: y || 0 };
+    });
+  };
+  const pointsToString = (pts: Array<{ x: number; y: number }>) =>
+    pts.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ');
+
+  const onBodyDown = (e: React.PointerEvent, t: Territory) => {
+    if (tab !== 'territories') return;
+    e.stopPropagation();
+    setSelectedId(t.id);
+    const svg = svgRef.current;
+    (e.target as SVGElement).setPointerCapture(e.pointerId);
+    const start = clientToSvg(e.clientX, e.clientY);
+    dragState.current = { kind: 'body', id: t.id, start, origPoly: t.svgPolygon, origPos: t.position, origPath: t.svgPath };
+  };
+
+  const onVertexDown = (e: React.PointerEvent, t: Territory, pointIndex: number) => {
+    if (tab !== 'territories' || !t.svgPolygon) return;
+    e.stopPropagation();
+    (e.target as SVGElement).setPointerCapture(e.pointerId);
+    dragState.current = { kind: 'vertex', id: t.id, pointIndex, origPoly: t.svgPolygon };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    if (!dragState.current) return;
+    const cur = clientToSvg(e.clientX, e.clientY);
+
+    if (dragState.current.kind === 'body') {
+      const { id, start, origPoly, origPos, origPath } = dragState.current;
+      const dx = cur.x - start.x;
+      const dy = cur.y - start.y;
+      setTerritories(prev => prev.map(t => {
+        if (t.id !== id) return t;
+        let polygon = t.svgPolygon;
+        if (origPoly) {
+          const pts = parsePoints(origPoly).map(p => ({ x: p.x + dx, y: p.y + dy }));
+          polygon = pointsToString(pts);
+        }
+        return {
+          ...t,
+          svgPolygon: polygon,
+          svgPath: origPath, // not mutated; path drag is polygon-only for now
+          position: { x: origPos.x + dx, y: origPos.y + dy },
+        };
+      }));
+    } else if (dragState.current.kind === 'vertex') {
+      const { id, pointIndex, origPoly } = dragState.current;
+      setTerritories(prev => prev.map(t => {
+        if (t.id !== id) return t;
+        const pts = parsePoints(origPoly);
+        if (pts[pointIndex]) pts[pointIndex] = { x: cur.x, y: cur.y };
+        return { ...t, svgPolygon: pointsToString(pts) };
+      }));
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    try { (e.target as SVGElement).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    dragState.current = null;
+  };
+
+  const addPointOnSegment = (t: Territory, segIndex: number) => {
+    if (!t.svgPolygon) return;
+    const pts = parsePoints(t.svgPolygon);
+    const a = pts[segIndex];
+    const b = pts[(segIndex + 1) % pts.length];
+    if (!a || !b) return;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pts.splice(segIndex + 1, 0, mid);
+    setTerritories(prev => prev.map(tt => tt.id === t.id ? { ...tt, svgPolygon: pointsToString(pts) } : tt));
+  };
+
+  const removePoint = (t: Territory, pointIndex: number) => {
+    if (!t.svgPolygon) return;
+    const pts = parsePoints(t.svgPolygon);
+    if (pts.length <= 3) return; // keep at least a triangle
+    pts.splice(pointIndex, 1);
+    setTerritories(prev => prev.map(tt => tt.id === t.id ? { ...tt, svgPolygon: pointsToString(pts) } : tt));
+  };
+
+  const selected = territories.find(t => t.id === selectedId);
+
+  return (
+    <svg
+      ref={svgRef}
+      className="absolute inset-0 w-full h-full"
+      viewBox={`0 0 ${MAP_VIEW_W} ${MAP_VIEW_H}`}
+      preserveAspectRatio="xMidYMid meet"
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      style={{ zIndex: 8, pointerEvents: tab === 'territories' ? 'auto' : 'none' }}
+    >
+      {territories.map(t => {
+        if (t.visible === false) return null;
+        if (!t.svgPolygon && !t.svgPath) return null;
+        const isSel = selectedId === t.id;
+        const color = isSel ? '#d4af37' : 'rgba(255,255,255,0.5)';
+        const fill = isSel ? 'rgba(245,158,11,0.3)' : 'rgba(255,255,255,0.08)';
+        return (
+          <g key={t.id}>
+            {t.svgPath
+              ? <path d={t.svgPath} fill={fill} stroke={color} strokeWidth={isSel ? 3 : 1.5} onPointerDown={(e) => onBodyDown(e, t)} className="cursor-move" />
+              : <polygon points={t.svgPolygon} fill={fill} stroke={color} strokeWidth={isSel ? 3 : 1.5} onPointerDown={(e) => onBodyDown(e, t)} className="cursor-move" />}
+            <text x={t.position.x} y={t.position.y} textAnchor="middle" fill="white" fontSize={12} fontWeight={800} style={{ pointerEvents: 'none', textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}>{t.name}</text>
+          </g>
+        );
+      })}
+
+      {/* Vertex handles + segment midpoint "add point" for selected territory */}
+      {selected && selected.svgPolygon && (() => {
+        const pts = parsePoints(selected.svgPolygon);
+        return (
+          <g>
+            {/* Mid segment add-point buttons */}
+            {pts.map((p, i) => {
+              const next = pts[(i + 1) % pts.length];
+              const mx = (p.x + next.x) / 2;
+              const my = (p.y + next.y) / 2;
+              return (
+                <circle
+                  key={`mid-${selected.id}-${i}`}
+                  cx={mx} cy={my} r={5}
+                  fill="rgba(16,185,129,0.9)" stroke="#000" strokeWidth={1}
+                  className="cursor-copy"
+                  onDoubleClick={() => addPointOnSegment(selected, i)}
+                >
+                  <title>Double-clic : ajouter un point</title>
+                </circle>
+              );
+            })}
+            {/* Vertex handles */}
+            {pts.map((p, i) => (
+              <g key={`vx-${selected.id}-${i}`}>
+                <rect
+                  x={p.x - 6} y={p.y - 6} width={12} height={12}
+                  fill="#d4af37" stroke="#000" strokeWidth={1.5}
+                  className="cursor-grab"
+                  onPointerDown={(e) => onVertexDown(e, selected, i)}
+                  onContextMenu={(e) => { e.preventDefault(); removePoint(selected, i); }}
+                >
+                  <title>Glisser pour déplacer · Clic droit pour supprimer</title>
+                </rect>
+              </g>
+            ))}
+          </g>
+        );
+      })()}
+    </svg>
   );
 }
 

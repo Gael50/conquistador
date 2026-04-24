@@ -51,6 +51,8 @@ export interface VictoryConfig {
   value?: number;
 }
 
+export type TaxLevel = 'low' | 'normal' | 'high';
+
 export interface Player {
   id: string;
   name: string;
@@ -66,6 +68,8 @@ export interface Player {
   collapseCounter: number;
   stats: PlayerStatistics;
   turnState: PlayerTurnState;
+  /** Current tax policy. Affects argent yield and population growth rate. */
+  taxLevel: TaxLevel;
 }
 
 export interface ResourcePool {

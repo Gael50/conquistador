@@ -92,6 +92,7 @@ export function createInitialGameState(config: GameConfig): GameState {
         movedSoldiers: [],
         cardsPlayed: [],
       },
+      taxLevel: 'normal',
     });
   });
 
