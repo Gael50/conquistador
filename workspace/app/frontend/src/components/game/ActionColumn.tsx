@@ -109,7 +109,11 @@ export default function ActionColumn({ getZoneStyle, isZoneInvisible }: { getZon
             desc="Espionnage, recon, sabotage, infiltration"
             onClick={() => handleCardClick('cessez_le_feu')}
             disabled={!isActionPhase}
-            invisible={isZoneInvisible('action_renseignement') || isZoneInvisible('action_paix')}
+            // Only the modern key controls visibility ; the legacy
+            // `action_paix` may still be present as an alias but its
+            // `invisible: true` flag must NOT propagate to the new module
+            // (it was set inadvertently by users before the rename).
+            invisible={isZoneInvisible('action_renseignement')}
           />
         </div>
       </RichTooltip>

@@ -353,6 +353,55 @@ export default function UnifiedEditor() {
     }
   };
 
+  /**
+   * Persist ONLY the background transform (image source, offset, scale,
+   * rotation, visibility) as the active map config, without forcing the
+   * user to also save unrelated territory edits. Loads any existing cfg
+   * first so persisted territory shapes / settings are preserved ; only
+   * the `settings.background` block is rewritten with the current xform.
+   * Falls back to building a minimal cfg from the in-memory territories
+   * if no persisted cfg exists yet (fresh theme).
+   */
+  const saveBackgroundActive = async () => {
+    const themeMapImage = customOverride || getTheme(themeId).assets.backgroundTexture || undefined;
+    let existingCfg = null as Awaited<ReturnType<typeof loadThemeMapConfig>>;
+    try { existingCfg = await loadThemeMapConfig(themeId); } catch { existingCfg = null; }
+    const cfg = existingCfg
+      ? {
+          ...existingCfg,
+          mapImage: existingCfg.mapImage || themeMapImage,
+          settings: {
+            ...(existingCfg.settings || {}),
+            source: 'UnifiedEditor:bgOnly',
+            background: repairMapBackgroundTransform({
+              offsetXPct: xform.offsetXPct,
+              offsetYPct: xform.offsetYPct,
+              scale: xform.scale,
+              rotation: xform.rotation,
+              visible: xform.visible,
+            }),
+          },
+        }
+      : toNathanConfig(territories, themeMapImage, {
+          source: 'UnifiedEditor:bgOnly',
+          background: repairMapBackgroundTransform({
+            offsetXPct: xform.offsetXPct,
+            offsetYPct: xform.offsetYPct,
+            scale: xform.scale,
+            rotation: xform.rotation,
+            visible: xform.visible,
+          }),
+        });
+    try {
+      await saveThemeMapConfigPersistent(themeId, cfg);
+      alert(`Fond de carte (image, zoom ${xform.scale.toFixed(2)}×, offset ${xform.offsetXPct.toFixed(0)}/${xform.offsetYPct.toFixed(0)}%) défini comme configuration active du thème "${getTheme(themeId).name}". Rechargé au prochain lancement.`);
+    } catch (e) {
+      console.warn('[UnifiedEditor] saveBackgroundActive failed', e);
+      saveThemeMapConfigLocal(themeId, cfg as any);
+      alert('Fond sauvegardé (localStorage uniquement, mirror Electron indisponible).');
+    }
+  };
+
   const exportTerritoriesToFile = async () => {
     const themeMapImage = getTheme(themeId).assets.backgroundTexture || undefined;
     const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
@@ -457,6 +506,7 @@ export default function UnifiedEditor() {
               customOverride={customOverride}
               onUpload={onMapUpload}
               clearOverride={clearMapOverride}
+              saveBackground={saveBackgroundActive}
             />
           )}
         </aside>
@@ -1128,13 +1178,14 @@ function TerritoriesPanel({ territories, selectedId, setSelectedId, add, remove,
 }
 
 /* ==================== MAP PANEL ==================== */
-function MapPanel({ xform, setXform, mapUrl, customOverride, onUpload, clearOverride }: {
+function MapPanel({ xform, setXform, mapUrl, customOverride, onUpload, clearOverride, saveBackground }: {
   xform: MapXform;
   setXform: React.Dispatch<React.SetStateAction<MapXform>>;
   mapUrl: string | null;
   customOverride: string | null;
   onUpload: (f: File) => void;
   clearOverride: () => void;
+  saveBackground?: () => Promise<void> | void;
 }) {
   const set = <K extends keyof MapXform>(k: K, v: MapXform[K]) => setXform((x: MapXform) => ({ ...x, [k]: v }));
   return (
@@ -1180,7 +1231,16 @@ function MapPanel({ xform, setXform, mapUrl, customOverride, onUpload, clearOver
           <p className="text-[10px] text-zinc-500 italic">Mode simple : supprime les pixels à dominante blanche/noire via filtre SVG. Pour une suppression complexe, utiliser un outil externe avant import.</p>
         </div>
 
-        <div className="pt-2 border-t border-zinc-800">
+        <div className="pt-2 border-t border-zinc-800 space-y-2">
+          {saveBackground && (
+            <button
+              onClick={() => { void saveBackground(); }}
+              className="w-full text-xs font-black uppercase tracking-widest px-3 py-2 rounded bg-amber-600 hover:bg-amber-500 text-black shadow-[0_0_15px_rgba(245,158,11,0.25)]"
+              title="Sauve l'image, le zoom et la position dans la configuration active du thème"
+            >
+              💾 Définir fond comme défaut
+            </button>
+          )}
           <button onClick={() => setXform({ ...{
             offsetXPct: 0, offsetYPct: 0, scale: 1, rotation: 0, visible: true, bgRemoval: 'none', threshold: 0.5,
           } })} className="w-full text-xs px-3 py-2 rounded bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-300">
