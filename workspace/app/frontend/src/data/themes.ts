@@ -251,6 +251,33 @@ function repairAllStoredLayouts(): void {
  * localStorage takes precedence so the HUD Editor's customizations apply
  * immediately inside the packaged .exe, even without a backend server.
  */
+/**
+ * Merge a stored layout with the default layout, ensuring every zone
+ * defined in code (e.g. `action_renseignement`, `phase_indicator`) is
+ * available even when the persisted blob predates the addition. Stored
+ * zones win when both are present, so the user's customisations are
+ * preserved ; new zones added in later releases are seeded with their
+ * default coordinates so the corresponding HUD module remains visible.
+ */
+function mergeLayoutWithDefault(stored: any, themeId: string): any {
+  const defaults = THEMES[themeId]?.layout;
+  if (!defaults) return stored;
+  if (!stored || !stored.zones) return defaults;
+  const mergedZones: Record<string, any> = { ...defaults.zones };
+  // Stored entries override defaults — but we never let the merge drop
+  // a default zone, since that's how `action_renseignement` was getting
+  // lost on legacy layouts.
+  for (const [name, zone] of Object.entries<any>(stored.zones)) {
+    mergedZones[name] = zone;
+  }
+  return {
+    ...defaults,
+    ...stored,
+    zones: mergedZones,
+    sourceResolution: stored.sourceResolution || defaults.sourceResolution,
+  };
+}
+
 export const loadThemeLayouts = async () => {
   for (const themeId of Object.keys(THEMES)) {
     // 1. Try localStorage first (works everywhere)
@@ -261,7 +288,7 @@ export const loadThemeLayouts = async () => {
           try {
             const stored = JSON.parse(raw);
             if (stored && stored.zones) {
-              THEMES[themeId].layout = stored;
+              THEMES[themeId].layout = mergeLayoutWithDefault(stored, themeId);
               continue;
             }
           } catch (e) {
@@ -287,7 +314,9 @@ export const loadThemeLayouts = async () => {
       clearTimeout(timeout);
       if (response.ok) {
         const customLayout = await response.json();
-        if (customLayout && customLayout.zones) THEMES[themeId].layout = customLayout;
+        if (customLayout && customLayout.zones) {
+          THEMES[themeId].layout = mergeLayoutWithDefault(customLayout, themeId);
+        }
       }
     } catch { /* ignore missing file / timeout / abort */ }
   }
