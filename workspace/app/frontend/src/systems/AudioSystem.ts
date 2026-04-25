@@ -234,11 +234,25 @@ export function playMusic(cue: AudioCueName, { loop = true, volumeMult = 1 }: { 
   }
   const el = getOrLoad(url);
   if (!el) return;
-  el.loop = loop;
+
+  // Multi-variant rotation : if the caller asked for `loop=true` but the
+  // cue has several variants (e.g. theme:medieval has two tracks), we
+  // disable the native loop and chain `onended` to `playMusic(cue)` so
+  // `pickVariant` selects a *different* track each time. The lastPicked
+  // guard ensures track A → track B → track A, never A → A → A.
+  // Single-variant cues (intro on its own) keep native loop intact.
+  const poolSize = (AUDIO_BANK[cue]?.length || 0);
+  const shouldRotate = poolSize > 1;
+  el.loop = loop && !shouldRotate;
   el.volume = Math.max(0, Math.min(1, prefs.volume * volumeMult));
-  // When looping is disabled and we have multiple variants, auto-rotate at end
-  if (!loop && (AUDIO_BANK[cue]?.length || 0) > 1) {
-    el.onended = () => playMusic(cue, { loop: false, volumeMult });
+  if (shouldRotate) {
+    el.onended = () => {
+      // Re-trigger the same cue with the same options ; pickVariant will
+      // pick the other track because `lastPicked` was just updated.
+      playMusic(cue, { loop, volumeMult });
+    };
+  } else if (!loop) {
+    el.onended = null;
   }
   currentMusic = el;
   el.play().catch(() => { /* autoplay blocked; will retry on first interaction */ });
