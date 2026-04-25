@@ -2,7 +2,14 @@ import { useGameStore, useCurrentPlayer } from '../../stores/gameStore';
 import { useFxStore } from '../../stores/fxStore';
 import { Territory } from '../../models/types';
 import { THEMES, getTheme } from '../../data/themes';
-import { loadThemeMapConfig, resolveMapImageUrl, MapConfig } from '../../data/mapConfig';
+import {
+  loadThemeMapConfig,
+  resolveMapImageUrl,
+  MapConfig,
+  getMapBackgroundTransform,
+  getMapBackgroundStyle,
+  DEFAULT_MAP_BG_TRANSFORM,
+} from '../../data/mapConfig';
 import { Sword, Users, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { resolveTerritoryStates } from '../../core/territoryState';
@@ -79,18 +86,35 @@ export default function GameMap() {
   // is declared.
   const [runtimeMapImage, setRuntimeMapImage] = useState<string | null>(null);
   const [mapImageMissing, setMapImageMissing] = useState(false);
+  // Single source of truth for the background transform — re-loaded with
+  // the map config so the runtime renders with the exact same offset /
+  // scale / rotation as the editor preview.
+  const [bgTransform, setBgTransform] = useState(DEFAULT_MAP_BG_TRANSFORM);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const reload = async () => {
       if (!gameState) return;
       const cfg = await loadThemeMapConfig(gameState.config.themeId);
       if (cancelled) return;
       const url = resolveMapImageUrl(gameState.config.themeId, cfg);
       setRuntimeMapImage(url);
       setMapImageMissing(false);
-    })();
-    return () => { cancelled = true; };
+      setBgTransform(getMapBackgroundTransform(cfg));
+    };
+    reload();
+    // Editor save dispatches `mapconfig:active_changed` ; pick up the
+    // new transform without a full game restart.
+    const onActive = () => { reload(); };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('mapconfig:active_changed', onActive);
+    }
+    return () => {
+      cancelled = true;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('mapconfig:active_changed', onActive);
+      }
+    };
   }, [gameState?.config.themeId]);
 
   useEffect(() => {
@@ -137,7 +161,7 @@ export default function GameMap() {
          Image source order :
            1. `territories_config.json` → mapImage (theme folder)
            2. theme.assets.backgroundTexture (legacy) */}
-      {bgVisible && (() => {
+      {bgVisible && bgTransform.visible && (() => {
         const src = runtimeMapImage || theme?.assets.backgroundTexture || '';
         if (!src) {
           return (
@@ -146,13 +170,20 @@ export default function GameMap() {
             </div>
           );
         }
+        // Identical formula to UnifiedEditor preview (`getMapBackgroundStyle`)
+        // so the saved offset / scale / rotation render at the exact same
+        // place in the runtime map as in the editor.
+        const sharedStyle = getMapBackgroundStyle(bgTransform);
         return (
           <>
             <img
               src={src}
               alt="Carte"
-              className="absolute inset-0 z-0 w-full h-full object-contain pointer-events-none select-none"
-              style={{ filter: 'contrast(1.05) saturate(0.95)' }}
+              className="z-0 pointer-events-none select-none"
+              style={{
+                ...sharedStyle,
+                filter: 'contrast(1.05) saturate(0.95)',
+              }}
               onError={() => setMapImageMissing(true)}
               onLoad={() => setMapImageMissing(false)}
             />

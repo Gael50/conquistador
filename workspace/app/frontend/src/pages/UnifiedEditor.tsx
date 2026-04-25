@@ -10,6 +10,8 @@ import { flushBridgeNow } from '../lib/sharedStorage';
 import { generateTerritories } from '../data/territories';
 import {
   loadThemeMapConfig, resolveMapImageUrl, territoriesFromNathanConfig, saveThemeMapConfigLocal, saveThemeMapConfigPersistent, toNathanConfig,
+  getMapBackgroundTransform, repairMapBackgroundTransform, DEFAULT_MAP_BG_TRANSFORM,
+  getMapBackgroundStyle,
 } from '../data/mapConfig';
 import { Territory } from '../models/types';
 import { TerrainType, StrategicValue } from '../models/enums';
@@ -115,11 +117,27 @@ export default function UnifiedEditor() {
       } else {
         setTerritories(generateTerritories('SMALL'));
       }
+      // Background transform : prefer the value persisted in the map
+      // config (single source of truth shared with the runtime), fall
+      // back to the legacy localStorage key for layouts that predate
+      // this consolidation.
+      const persistedBg = cfg?.settings?.background;
+      if (persistedBg) {
+        const repaired = repairMapBackgroundTransform(persistedBg);
+        // Existing xform widens MapXform with bgRemoval/threshold so we
+        // merge instead of replacing, keeping editor-only fields intact.
+        setXform(prev => ({ ...prev, ...repaired }));
+        return;
+      }
+      try {
+        const raw = localStorage.getItem(MAP_XFORM_KEY(themeId));
+        if (raw) {
+          setXform(prev => ({ ...prev, ...JSON.parse(raw) }));
+          return;
+        }
+      } catch { /* ignore */ }
+      setXform(prev => ({ ...prev, ...DEFAULT_MAP_BG_TRANSFORM }));
     })();
-    try {
-      const raw = localStorage.getItem(MAP_XFORM_KEY(themeId));
-      setXform(raw ? { ...defaultXform, ...JSON.parse(raw) } : { ...defaultXform });
-    } catch { setXform({ ...defaultXform }); }
     return () => { cancelled = true; };
   }, [themeId]);
 
@@ -308,13 +326,26 @@ export default function UnifiedEditor() {
   };
   const saveTerritories = async () => {
     const themeMapImage = getTheme(themeId).assets.backgroundTexture || undefined;
-    const cfg = toNathanConfig(territories, themeMapImage, { source: 'UnifiedEditor' });
+    // Embed the current background transform (offset, scale, rotation,
+    // visibility) inside the config so the runtime GameMap can render
+    // the image with the exact same parameters as the editor preview.
+    const settings = {
+      source: 'UnifiedEditor',
+      background: repairMapBackgroundTransform({
+        offsetXPct: xform.offsetXPct,
+        offsetYPct: xform.offsetYPct,
+        scale: xform.scale,
+        rotation: xform.rotation,
+        visible: xform.visible,
+      }),
+    };
+    const cfg = toNathanConfig(territories, themeMapImage, settings);
     try {
       // Persist as the active default : writes localStorage, flushes the
       // Electron IPC mirror, patches the in-memory live config, and
       // dispatches `mapconfig:active_changed` so the map re-renders.
       await saveThemeMapConfigPersistent(themeId, cfg);
-      alert(`Territoires sauvegardés et définis comme configuration active du thème "${getTheme(themeId).name}". Les formes modifiées seront rechargées au prochain lancement du .exe.`);
+      alert(`Territoires + fond de carte sauvegardés et définis comme configuration active du thème "${getTheme(themeId).name}". Position, zoom et image seront rechargés au prochain lancement du .exe.`);
     } catch (e) {
       console.warn('[UnifiedEditor] saveThemeMapConfigPersistent failed, falling back to localStorage-only', e);
       saveThemeMapConfigLocal(themeId, cfg);
@@ -474,20 +505,23 @@ export default function UnifiedEditor() {
               </defs>
             </svg>
 
-            {/* MAP BACKGROUND (between HUD image and zones) */}
+            {/* MAP BACKGROUND (between HUD image and zones) — uses the
+                 shared `getMapBackgroundStyle` helper so the editor
+                 preview and the runtime `GameMap` produce byte-identical
+                 transforms for the same persisted config. */}
             {xform.visible && mapUrl && (
               <img
                 src={mapUrl}
                 alt="Carte"
-                className="absolute select-none pointer-events-none"
+                className="select-none pointer-events-none"
                 style={{
-                  left: `${xform.offsetXPct}%`,
-                  top: `${xform.offsetYPct}%`,
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  transform: `scale(${xform.scale}) rotate(${xform.rotation}deg)`,
-                  transformOrigin: 'center center',
+                  ...getMapBackgroundStyle({
+                    offsetXPct: xform.offsetXPct,
+                    offsetYPct: xform.offsetYPct,
+                    scale: xform.scale,
+                    rotation: xform.rotation,
+                    visible: xform.visible,
+                  }),
                   filter: mapFilterCss,
                   mixBlendMode: xform.bgRemoval === 'threshold' ? 'screen' : 'normal',
                   zIndex: 5,

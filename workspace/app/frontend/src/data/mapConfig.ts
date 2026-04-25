@@ -1,3 +1,4 @@
+import type React from 'react';
 import { Territory } from '../models/types';
 import { TerrainType, StrategicValue } from '../models/enums';
 
@@ -21,8 +22,86 @@ import { TerrainType, StrategicValue } from '../models/enums';
 export interface MapConfig {
   mapImage?: string;
   showLabels?: boolean;
+  /**
+   * Free-form settings bag. Conquistador now persists the canonical map
+   * background transform under `settings.background` (see
+   * `MapBackgroundTransform`) so the Editor preview and the runtime
+   * `GameMap` render the image with the exact same offset / scale.
+   */
   settings?: Record<string, any>;
   territories: NathanTerritory[];
+}
+
+/**
+ * Canonical map-background transform — single source of truth for both
+ * the Editor preview and the runtime `GameMap`. Coordinates are stored in
+ * the same logical 1920×1080 grid that the rest of the HUD layout uses ;
+ * the consumers project them into their own viewport via percentage maths.
+ */
+export interface MapBackgroundTransform {
+  /** Horizontal offset, percentage of the canvas (0 = no offset). */
+  offsetXPct: number;
+  /** Vertical offset, percentage of the canvas. */
+  offsetYPct: number;
+  /** Uniform scale multiplier (1 = native). Bounded 0.1..8 by helpers. */
+  scale: number;
+  /** Rotation in degrees. */
+  rotation: number;
+  /** Visible flag — `false` hides the background entirely. */
+  visible: boolean;
+}
+
+export const DEFAULT_MAP_BG_TRANSFORM: MapBackgroundTransform = {
+  offsetXPct: 0,
+  offsetYPct: 0,
+  scale: 1,
+  rotation: 0,
+  visible: true,
+};
+
+/**
+ * Repair a possibly partial / corrupt transform into a fully-populated
+ * one with bounded values. Always returns a usable object so the Editor
+ * and the runtime never crash on missing fields.
+ */
+export function repairMapBackgroundTransform(raw: unknown): MapBackgroundTransform {
+  const base = { ...DEFAULT_MAP_BG_TRANSFORM };
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Record<string, any>;
+  const num = (v: any, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  return {
+    offsetXPct: Math.max(-200, Math.min(200, num(r.offsetXPct, base.offsetXPct))),
+    offsetYPct: Math.max(-200, Math.min(200, num(r.offsetYPct, base.offsetYPct))),
+    scale: Math.max(0.1, Math.min(8, num(r.scale, base.scale))),
+    rotation: num(r.rotation, base.rotation) % 360,
+    visible: typeof r.visible === 'boolean' ? r.visible : base.visible,
+  };
+}
+
+/** Read the transform from a MapConfig, repairing or defaulting as needed. */
+export function getMapBackgroundTransform(cfg: MapConfig | null | undefined): MapBackgroundTransform {
+  return repairMapBackgroundTransform(cfg?.settings?.background);
+}
+
+/**
+ * Single rendering helper used by both the Editor preview and the runtime
+ * `GameMap`. Returns the inline-style fragments that need to be applied
+ * to the `<img>` element :
+ *   - `style.left/top/width/height` are anchored to the parent canvas so
+ *     percentage offsets translate identically in both contexts.
+ *   - `transform` carries scale + rotation, with the same origin (center).
+ */
+export function getMapBackgroundStyle(t: MapBackgroundTransform): React.CSSProperties {
+  return {
+    position: 'absolute',
+    left: `${t.offsetXPct}%`,
+    top: `${t.offsetYPct}%`,
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+    transform: `scale(${t.scale}) rotate(${t.rotation}deg)`,
+    transformOrigin: 'center center',
+  };
 }
 
 export interface NathanTerritory {
