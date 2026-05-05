@@ -49,3 +49,9 @@ workspace/app/frontend/public/themes/*/Backup/
 # --- Temp ---
 tmp/
 *.tmp
+
+# --- Vite hot-reload temporary config files ---
+**/vite.config.ts.timestamp-*.mjs
+**/vite.config.js.timestamp-*.mjs
+
+dist_electron/
